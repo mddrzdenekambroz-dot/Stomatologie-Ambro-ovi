@@ -351,8 +351,161 @@ dialog form{margin-top:16px}
 .eanScanFrame::after{content:'';position:absolute;inset:30% 11%;border:2px solid #fff9eb;border-radius:10px;box-shadow:0 0 0 500px #26180355;pointer-events:none}
 @container (max-width:535px){.eanScanActions{width:100%}.eanScanActions button{padding:9px 8px;gap:5px}}
 @container (max-width:225px){.eanScanActions button{flex-basis:100%}.eanScanBar input::placeholder{font-size:12px}}
+/* Úkolníček */
+.as-board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:32px;scroll-margin-top:12px}
+.as-board .as-bar{gap:12px}
+.as-board .as-tabs{display:flex;padding:4px;background:#eeeae2;border-radius:12px;gap:4px}
+.as-board .as-tabs button{border:0;background:transparent;padding:9px 14px;color:#625b50}
+.as-board .as-tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 5px #4e391919;color:var(--ink)}
+.as-board .as-tabs span{border-radius:20px;min-width:22px;padding:3px 6px;background:#e2dcd2;color:#645c52;font-size:11px;font-variant-numeric:tabular-nums}
+.as-board .as-tabs [aria-pressed=true] span{background:var(--pale);color:var(--deep)}
+.as-board .as-workspace{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:16px;align-items:start}
+.as-board .as-inbox{padding:0;overflow:hidden}
+.as-board .as-filter{padding:14px 18px;font-size:13px;border-bottom:1px solid var(--line)}
+.as-board .as-filter select{width:auto;max-width:100%;font-size:13px;padding:8px 11px}
+.as-board .as-list{max-height:76vh;overflow:auto;overscroll-behavior:contain}
+.as-board .as-item{padding:17px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;width:100%;border:0;border-bottom:1px solid #eee9e1;border-radius:0;text-align:left;overflow-wrap:anywhere;line-height:1.45;font-weight:450}
+.as-board .as-item:hover{background:#fcfaf6}
+.as-board .as-item:last-child{border-bottom:0}
+.as-board .as-item[aria-pressed=true]{background:#faf6ee;box-shadow:inset 4px 0 #af8a51}
+.as-board .as-item:focus-visible{outline-offset:-3px}
+.as-board .as-item strong{font-size:15px;line-height:1.4;margin-top:3px}
+.as-board .as-peer,.as-board .as-updated,.as-board .as-due,.as-board .as-timeline time{color:var(--muted);font-size:12px}
+.as-board .as-updated{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:11px}
+.as-board .as-updated em{color:var(--deep)}
+.as-board .as-due{font-weight:550}
+.as-board .as-late{color:#993c33}
+.as-board .as-rejected{--lamp:#cc433a;--shade:#fcece9;--caption:#8d312a}
+.as-board .as-working{--lamp:#e27d12;--shade:#fff0d9;--caption:#84470a}
+.as-board .as-done{--lamp:#26835a;--shade:#e7f5ec;--caption:#215f42}
+.as-board .as-new{--lamp:#7d7e82;--shade:#f0f1f3;--caption:#505359}
+.as-board .as-state,.as-board .as-choices button{display:inline-flex;align-items:center;gap:7px;line-height:1.4;font-size:12px;font-weight:620;color:var(--caption)}
+.as-board .as-state{justify-self:start;background:var(--shade);padding:4px 10px;border-radius:20px}
+.as-board .as-state:before,.as-board .as-choices button:before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:var(--lamp)}
+.as-board .as-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:12px;padding:38px 20px;min-height:180px;color:var(--muted)}
+.as-board .as-empty h2{color:var(--ink);font-size:19px}
+.as-board .as-empty p{max-width:360px;font-size:13px;margin:0}
+.as-board .as-empty svg{width:44px;height:44px;stroke-width:1.6;border-radius:13px;padding:10px;background:var(--pale);color:var(--deep)}
+.as-board .as-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.as-board .as-detail:focus{outline:none}
+.as-board .as-back{display:none;justify-self:start}
+.as-board .as-summary{display:grid;gap:12px}
+.as-board .as-summary h2{line-height:1.35}
+.as-board .as-participants{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;font-size:12px;color:var(--muted)}
+.as-board .as-participants b{display:block;color:var(--ink);font-size:13px;font-weight:590}
+.as-board #asUpdateForm{border-top:1px solid var(--line);padding-top:16px;gap:12px}
+.as-board .as-label{display:block;font-weight:620;font-size:12px;color:#494640;margin-bottom:7px}
+.as-board .as-choices{display:flex;flex-wrap:wrap;gap:8px}
+.as-board .as-choices button{flex:1 1 auto;padding:10px 12px}
+.as-board .as-choices button[aria-pressed=true],.as-board .as-choices button:not(:disabled):hover{background:var(--shade);border-color:var(--lamp)}
+.as-board .as-choices button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--lamp)}
+.as-board .as-choices button:disabled{opacity:.63}
+.as-board textarea{display:block;font:450 14px/1.5 Inter,Arial,sans-serif;letter-spacing:inherit;color:var(--ink);border:1px solid #dcd7ce;border-radius:9px;padding:10px 12px;width:100%;min-width:0;resize:vertical;min-height:78px}
+.as-board .as-timeline{border-top:1px solid var(--line);padding-top:19px}
+.as-board .as-timeline h3 span{color:var(--muted);font-size:13px;font-weight:500;margin-left:4px}
+.as-board .as-timeline ol{margin:8px 0 0;padding:0;list-style:none;overflow:auto;max-height:420px}
+.as-board .as-timeline li{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:13px 10px 12px 23px;font-size:13px}
+.as-board .as-timeline li:before{content:'';position:absolute;left:5px;top:21px;bottom:-22px;border-left:1px solid #ded5c8}
+.as-board .as-timeline li:last-child:before{display:none}
+.as-board .as-timeline li:after{content:'';position:absolute;left:1px;top:18px;width:9px;height:9px;border-radius:50%;background:#c9b9a2}
+.as-board .as-timeline li:first-child:after{background:var(--gold)}
+.as-board .as-timeline p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.as-board .as-event{font-size:12px;color:var(--muted)}
+.as-board .as-privacy{display:flex;align-items:center;gap:7px;font-size:12px}
+@media(max-width:760px){
+ .as-board .as-workspace{grid-template-columns:minmax(0,1fr)}
+ .as-board .as-detail,.as-board.as-open .as-inbox{display:none}
+ .as-board.as-open .as-detail{display:grid}
+ .as-board .as-back{display:inline-flex}
+ .as-board .as-list{max-height:none;overflow:visible}
+ .as-board .as-item{padding:15px}
+ .as-board .as-filter{padding:13px 15px}
+ .as-board .as-detail input,.as-board .as-detail textarea,.as-board .as-detail select{font-size:16px}
+ .as-board .as-choices button{min-height:44px}
+}
+@media(max-width:520px){
+ .as-board .as-tabs,.as-board .as-bar .row{width:100%}
+ .as-board .as-bar button{flex:1 1 0;padding-inline:8px}
+ .as-board .as-tabs button{gap:6px;padding-inline:6px}
+ .as-board .as-detail h2{font-size:19px}
+ .as-board .as-detail button[type=submit]{width:100%}
+}
+#chatNotice{margin:0 0 14px}
+#chatPanel{display:grid;grid-template-columns:clamp(260px,30%,335px) minmax(0,1fr);height:clamp(500px,calc(100dvh - 245px),780px);margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 3px 14px #59482105;overflow-wrap:anywhere}
+#chatPanel .msgSide,#chatPanel .msgDetail{min-width:0;min-height:0;display:flex;flex-direction:column}
+#chatPanel .msgSide{border-right:1px solid var(--line)}
+#chatPanel .msgTop{min-height:72px;display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);flex:none}
+#chatPanel .msgSide .msgTop{justify-content:space-between}
+#chatPanel .msgTop h2,#chatPanel .msgWelcome h2{font-size:18px}
+#chatPanel .msgTop button{padding:9px 11px;gap:5px}
+#chatPanel [data-chat-back]{display:none}
+#chatPanel .msgWho{min-width:0}
+#chatPanel .msgWho p{margin:4px 0 0;font-size:12px;max-height:58px;overflow:auto}
+#chatPanel .msgInfo{padding:20px;text-align:center;font-size:13px}
+#chatPanel .msgLists{overflow:auto;min-height:0;padding:8px;flex:1}
+#chatPanel .msgRoom{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;text-align:left;width:100%;padding:13px 10px;border:0;border-radius:11px;align-items:center}
+#chatPanel .msgRoom+.msgRoom{margin-top:3px}
+#chatPanel .msgRoom[aria-current=true]{background:#f5eee2}
+#chatPanel .msgAvatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;background:#f3efe6;color:#805e30;font-size:13px;font-weight:650;flex:none}
+#chatPanel .msgGroup{background:#e8eae6;color:#4b584e}
+#chatPanel .msgRoom[aria-current=true] .msgAvatar{background:white}
+#chatPanel .msgPreview,#chatPanel .msgMeta{display:grid;gap:6px;min-width:0}
+#chatPanel .msgPreview b,#chatPanel .msgPreview span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatPanel .msgPreview b{font-size:14px;font-weight:640}
+#chatPanel .msgPreview span{font-size:12px;color:var(--muted);font-weight:440}
+#chatPanel .msgMeta{font-size:11px;color:var(--muted);font-weight:480;justify-items:end}
+#chatPanel .msgBadge{background:#866131;color:white;border-radius:20px;min-width:20px;padding:3px 5px;text-align:center;line-height:14px;font-weight:650}
+#chatPanel .msgWelcome{display:flex;align-items:center;justify-content:center;text-align:center;gap:12px;flex:1;flex-direction:column;padding:25px;background:#fcfbf8}
+#chatPanel .msgWelcome>svg{width:53px;height:53px;padding:13px;border-radius:17px;background:#f2ecdf;color:#866131;margin-bottom:4px}
+#chatPanel .msgWelcome p{margin:0 0 5px}
+#chatPanel .msgChoose{display:flex;flex-direction:column;gap:16px;padding:20px;min-height:0;flex:1;overflow:auto}
+#chatPanel .msgTabs{display:flex;gap:3px;background:#f5f2ec;border-radius:11px;padding:4px}
+#chatPanel .msgTabs button{flex:1;background:transparent;border:0;color:var(--muted);gap:6px;padding:10px 6px}
+#chatPanel .msgTabs button[aria-pressed=true]{color:#724e22;background:white;box-shadow:0 1px 5px #34250819}
+#chatPanel .msgChoose h3{font-size:15px;margin-top:3px}
+#chatPanel .msgContacts{flex:1;overflow:auto;min-height:100px}
+#chatPanel .msgContact{display:flex;align-items:center;gap:12px;border-top:1px solid #ede7dd;padding:11px 6px;cursor:pointer;font-size:14px}
+#chatPanel .msgContact input{width:17px;height:17px;margin:0 0 0 4px;accent-color:#856734;flex:none}
+#chatPanel .msgContact:hover,#chatPanel .msgContact:has(input:checked){background:#faf7f0}
+#chatPanel .msgContact small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+#chatPanel .msgFoot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
+#chatPanel .msgFoot .error:not(:empty){flex:1 1 200px}
+#chatPanel .msgFlow{flex:1;min-height:0;background:#f8f6f1;position:relative}
+#chatPanel #chatScroll{height:100%;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;padding:18px 22px}
+#chatPanel #chatOlder,#chatPanel #chatJump{border-radius:24px;padding:7px 12px;color:#745123;box-shadow:0 1px 4px #40291008;font-size:12px}
+#chatPanel #chatOlder{margin:0 auto 13px;display:flex}
+#chatPanel #chatJump{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
+#chatPanel #chatMessages{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#chatPanel .msgDay{align-self:center;color:#776b5a;font-size:11px;font-weight:620;padding:6px 10px}
+#chatPanel .msgBubble{border:1px solid #e8e2d9;background:#fff;max-width:83%;min-width:min(146px,80%);padding:10px 14px;border-radius:15px 15px 15px 4px}
+#chatPanel .msgMine{background:#f1e4ce;border-color:#e9d9bc;border-radius:15px 15px 4px 15px;align-self:flex-end}
+#chatPanel .msgBy{display:flex;gap:16px;justify-content:space-between;align-items:baseline;color:#755326;font-size:12px;margin-bottom:4px}
+#chatPanel time{font-variant-numeric:tabular-nums;font-size:11px;color:#6b6256}
+#chatPanel .msgText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#chatPanel #chatCompose{padding:15px 18px 12px;border-top:1px solid var(--line);flex:none}
+#chatPanel #chatError:not(:empty){margin-bottom:12px;max-height:75px;overflow:auto}
+#chatPanel .msgWrite{display:flex;gap:10px;align-items:center}
+#chatPanel textarea{color:inherit;font:inherit;line-height:1.4;padding:10px 12px;border:1px solid #dcd7ce;border-radius:11px;min-width:0;flex:1;resize:none;background:#fff}
+#chatPanel textarea:disabled{background:#f8f6f1}
+#chatPanel .msgHints{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);margin-top:7px}
+#chatPanel #chatCount{white-space:nowrap}
+@media(max-width:740px){
+  #chatPanel{grid-template-columns:minmax(0,1fr);height:clamp(435px,calc(100dvh - 225px),740px);border-radius:14px}
+  #chatPanel .msgSide{border:0}
+  #chatPanel:not(.msgShow) .msgDetail,#chatPanel.msgShow .msgSide{display:none}
+  #chatPanel [data-chat-back]{display:inline-flex}
+  #chatPanel .msgTop{padding:10px 12px;min-height:62px}
+  #chatPanel .msgTop h2{font-size:17px}
+  #chatPanel #chatScroll,#chatPanel #chatCompose,#chatPanel .msgChoose{padding:12px}
+  #chatPanel .msgChoose{gap:12px}
+  #chatPanel .msgBubble{max-width:93%;padding:9px 11px}
+  #chatPanel #chatSend{width:43px;min-height:43px;padding:6px}
+  #chatPanel #chatSend span{display:none}
+  #chatPanel textarea,#chatPanel input[type=text],#chatPanel input[name=title]{font-size:16px}
+  #chatPanel .msgFoot button{width:100%}
+}
 </style></head>
-<body><div id="root"></div><dialog id="dlg" aria-labelledby="modalHeading"></dialog><div id="flash" role="status"></div><script>const icons={"pill": "<path d=\"m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7\" />\n  <path d=\"m8.5 8.5 7 7\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" />\n  <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "video": "<path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\" />\n  <rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" />\n  <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" />\n  <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" />\n  <circle cx=\"9\" cy=\"7\" r=\"4\" />", "search": "<path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />", "user-round-plus": "<path d=\"M2 21a8 8 0 0 1 13.292-6\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M22 19h-6\" />", "calendar-clock": "<path d=\"M16 2v3\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" />\n  <path d=\"M3 9h9.873\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "user-round-cog": "<path d=\"m14.305 19.53.923-.382\" />\n  <path d=\"m15.228 16.852-.923-.383\" />\n  <path d=\"m16.852 15.228-.383-.923\" />\n  <path d=\"m16.852 20.772-.383.924\" />\n  <path d=\"m19.148 15.228.383-.923\" />\n  <path d=\"m19.53 21.696-.382-.924\" />\n  <path d=\"M2 21a8 8 0 0 1 10.434-7.62\" />\n  <path d=\"m20.772 16.852.924-.383\" />\n  <path d=\"m20.772 19.148.924.383\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <circle cx=\"18\" cy=\"18\" r=\"3\" />", "plus": "<path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />", "arrow-up-right": "<path d=\"M7 7h10v10\" />\n  <path d=\"M7 17 17 7\" />", "mail": "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" />\n  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "calendar-range": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <path d=\"M17 13h-6\" />\n  <path d=\"M13 17H7\" />\n  <path d=\"M7 13h.01\" />\n  <path d=\"M17 17h.01\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" />\n  <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" />\n  <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" />\n  <path d=\"m2 2 20 20\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />", "utensils": "<path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\" />\n  <path d=\"M7 2v20\" />\n  <path d=\"M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n  <path d=\"M12 7v5l4 2\" />", "code": "<path d=\"m16 18 6-6-6-6\" />\n  <path d=\"m8 6-6 6 6 6\" />", "arrow-right": "<path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />", "group": "<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" />\n  <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" />\n  <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" />\n  <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" />\n  <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />", "minus": "<path d=\"M5 12h14\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />", "bell-plus": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M15 8h6\" />\n  <path d=\"M18 5v6\" />\n  <path d=\"M20.002 14.464a9 9 0 0 0 .738.863A1 1 0 0 1 20 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 8.75-5.332\" />", "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\" />", "external-link": "<path d=\"M15 3h6v6\" />\n  <path d=\"M10 14 21 3\" />\n  <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" />\n  <path d=\"M12 22V12\" />\n  <polyline points=\"3.29 7 12 12 20.71 7\" />\n  <path d=\"m7.5 4.27 9 5.15\" />", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" />\n  <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "calendar-days": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 13h.01\" />\n  <path d=\"M12 13h.01\" />\n  <path d=\"M16 13h.01\" />\n  <path d=\"M8 17h.01\" />\n  <path d=\"M12 17h.01\" />\n  <path d=\"M16 17h.01\" />", "log-out": "<path d=\"m16 17 5-5-5-5\" />\n  <path d=\"M21 12H9\" />\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />", "grid": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M3 15h18\" />\n  <path d=\"M9 3v18\" />\n  <path d=\"M15 3v18\" />", "scan-barcode": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" />\n  <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" />\n  <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />\n  <path d=\"M8 7v10\" />\n  <path d=\"M12 7v10\" />\n  <path d=\"M17 7v10\" />", "send": "<path d=\"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z\" />\n  <path d=\"M20.7 3.3 9.34 14.66\" />", "list": "<path d=\"M3 5h.01\" />\n  <path d=\"M3 12h.01\" />\n  <path d=\"M3 19h.01\" />\n  <path d=\"M8 5h13\" />\n  <path d=\"M8 12h13\" />\n  <path d=\"M8 19h13\" />", "text": "<path d=\"M21 5H3\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M17 19H3\" />", "calendar-off": "<path d=\"M16 2v3\" />\n  <path d=\"m2 2 20 20\" />\n  <path d=\"M21 9h-5.5\" />\n  <path d=\"M3 9h6\" />\n  <path d=\"M3.586 3.586A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.414-.586\" />\n  <path d=\"M8.656 3H19a2 2 0 0 1 2 2v10.344\" />", "calendar-check": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"m9 15 2 2 4-4\" />", "arrow-left": "<path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />", "log-in": "<path d=\"m10 17 5-5-5-5\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\" />", "stethoscope": "<path d=\"M11 2v2\" />\n  <path d=\"M5 2v2\" />\n  <path d=\"M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1\" />\n  <path d=\"M8 15a6 6 0 0 0 12 0v-3\" />\n  <circle cx=\"20\" cy=\"10\" r=\"2\" />", "book-open": "<path d=\"M12 5v16\" />\n  <path d=\"M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z\" />", "smartphone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\" />\n  <path d=\"M12 18h.01\" />", "layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />", "list-checks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />", "download": "<path d=\"M12 15V3\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <path d=\"m7 10 5 5 5-5\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" />\n  <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "building-2": "<path d=\"M10 12h4\" />\n  <path d=\"M10 8h4\" />\n  <path d=\"M14 21v-3a2 2 0 0 0-4 0v3\" />\n  <path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\" />\n  <path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\" />", "x": "<path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />", "focus": "<circle cx=\"12\" cy=\"12\" r=\"3\" />\n  <path d=\"M3 7V5a2 2 0 0 1 2-2h2\" />\n  <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" />\n  <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />", "pin": "<path d=\"M12 17v5\" />\n  <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "repeat": "<path d=\"m17 2 4 4-4 4\" />\n  <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" />\n  <path d=\"m7 22-4-4 4-4\" />\n  <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n  <path d=\"m9 12 2 2 4-4\" />"};
+<body><div id="root"></div><dialog id="dlg" aria-labelledby="modalHeading"></dialog><div id="flash" role="status"></div><script>const icons={"copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" />\n  <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "x": "<path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />", "focus": "<circle cx=\"12\" cy=\"12\" r=\"3\" />\n  <path d=\"M3 7V5a2 2 0 0 1 2-2h2\" />\n  <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" />\n  <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />", "calendar-days": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 13h.01\" />\n  <path d=\"M12 13h.01\" />\n  <path d=\"M16 13h.01\" />\n  <path d=\"M8 17h.01\" />\n  <path d=\"M12 17h.01\" />\n  <path d=\"M16 17h.01\" />", "utensils": "<path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\" />\n  <path d=\"M7 2v20\" />\n  <path d=\"M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7\" />", "pill": "<path d=\"m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7\" />\n  <path d=\"m8.5 8.5 7 7\" />", "minus": "<path d=\"M5 12h14\" />", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" />\n  <path d=\"M12 22V12\" />\n  <polyline points=\"3.29 7 12 12 20.71 7\" />\n  <path d=\"m7.5 4.27 9 5.15\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />", "scan-barcode": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" />\n  <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" />\n  <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" />\n  <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />\n  <path d=\"M8 7v10\" />\n  <path d=\"M12 7v10\" />\n  <path d=\"M17 7v10\" />", "log-in": "<path d=\"m10 17 5-5-5-5\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\" />", "radio": "<path d=\"M16.247 7.761a6 6 0 0 1 0 8.478\" />\n  <path d=\"M19.075 4.933a10 10 0 0 1 0 14.134\" />\n  <path d=\"M4.925 19.067a10 10 0 0 1 0-14.134\" />\n  <path d=\"M7.753 16.239a6 6 0 0 1 0-8.478\" />\n  <circle cx=\"12\" cy=\"12\" r=\"2\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" />\n  <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" />\n  <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" />\n  <path d=\"m2 2 20 20\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "bell-plus": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M15 8h6\" />\n  <path d=\"M18 5v6\" />\n  <path d=\"M20.002 14.464a9 9 0 0 0 .738.863A1 1 0 0 1 20 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 8.75-5.332\" />", "send": "<path d=\"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z\" />\n  <path d=\"M20.7 3.3 9.34 14.66\" />", "calendar-off": "<path d=\"M16 2v3\" />\n  <path d=\"m2 2 20 20\" />\n  <path d=\"M21 9h-5.5\" />\n  <path d=\"M3 9h6\" />\n  <path d=\"M3.586 3.586A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.414-.586\" />\n  <path d=\"M8.656 3H19a2 2 0 0 1 2 2v10.344\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n  <path d=\"M12 7v5l4 2\" />", "calendar-range": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <path d=\"M17 13h-6\" />\n  <path d=\"M13 17H7\" />\n  <path d=\"M7 13h.01\" />\n  <path d=\"M17 17h.01\" />", "repeat": "<path d=\"m17 2 4 4-4 4\" />\n  <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" />\n  <path d=\"m7 22-4-4 4-4\" />\n  <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />", "building-2": "<path d=\"M10 12h4\" />\n  <path d=\"M10 8h4\" />\n  <path d=\"M14 21v-3a2 2 0 0 0-4 0v3\" />\n  <path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\" />\n  <path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\" />", "chevron-up": "<path d=\"m18 15-6-6-6 6\" />", "calendar-check": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"m9 15 2 2 4-4\" />", "clipboard-list": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" />\n  <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" />\n  <path d=\"M12 11h4\" />\n  <path d=\"M12 16h4\" />\n  <path d=\"M8 11h.01\" />\n  <path d=\"M8 16h.01\" />", "arrow-up-right": "<path d=\"M7 7h10v10\" />\n  <path d=\"M7 17 17 7\" />", "external-link": "<path d=\"M15 3h6v6\" />\n  <path d=\"M10 14 21 3\" />\n  <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "video": "<path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\" />\n  <rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\" />", "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\" />", "smartphone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\" />\n  <path d=\"M12 18h.01\" />", "arrow-left": "<path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />", "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n  <path d=\"m9 12 2 2 4-4\" />", "download": "<path d=\"M12 15V3\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <path d=\"m7 10 5 5 5-5\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" />\n  <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" />\n  <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" />\n  <circle cx=\"9\" cy=\"7\" r=\"4\" />", "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" />\n  <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "user": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" />\n  <circle cx=\"12\" cy=\"7\" r=\"4\" />", "list-checks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />", "mail": "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" />\n  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "form": "<path d=\"M4 14h6\" />\n  <path d=\"M4 2h10\" />\n  <rect x=\"4\" y=\"18\" width=\"16\" height=\"4\" rx=\"1\" />\n  <rect x=\"4\" y=\"6\" width=\"16\" height=\"4\" rx=\"1\" />", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" />\n  <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "code": "<path d=\"m16 18 6-6-6-6\" />\n  <path d=\"m8 6-6 6 6 6\" />", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\" />\n  <path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11\" />", "user-round-cog": "<path d=\"m14.305 19.53.923-.382\" />\n  <path d=\"m15.228 16.852-.923-.383\" />\n  <path d=\"m16.852 15.228-.383-.923\" />\n  <path d=\"m16.852 20.772-.383.924\" />\n  <path d=\"m19.148 15.228.383-.923\" />\n  <path d=\"m19.53 21.696-.382-.924\" />\n  <path d=\"M2 21a8 8 0 0 1 10.434-7.62\" />\n  <path d=\"m20.772 16.852.924-.383\" />\n  <path d=\"m20.772 19.148.924.383\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <circle cx=\"18\" cy=\"18\" r=\"3\" />", "grid": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M3 15h18\" />\n  <path d=\"M9 3v18\" />\n  <path d=\"M15 3v18\" />", "square-pen": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" />\n  <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "text": "<path d=\"M21 5H3\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M17 19H3\" />", "log-out": "<path d=\"m16 17 5-5-5-5\" />\n  <path d=\"M21 12H9\" />\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />", "book-open": "<path d=\"M12 5v16\" />\n  <path d=\"M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z\" />", "user-round-plus": "<path d=\"M2 21a8 8 0 0 1 13.292-6\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M22 19h-6\" />", "calendar-clock": "<path d=\"M16 2v3\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" />\n  <path d=\"M3 9h9.873\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />", "layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />", "arrow-down": "<path d=\"M12 5v14\" />\n  <path d=\"m19 12-7 7-7-7\" />", "stethoscope": "<path d=\"M11 2v2\" />\n  <path d=\"M5 2v2\" />\n  <path d=\"M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1\" />\n  <path d=\"M8 15a6 6 0 0 0 12 0v-3\" />\n  <circle cx=\"20\" cy=\"10\" r=\"2\" />", "arrow-right": "<path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />", "list": "<path d=\"M3 5h.01\" />\n  <path d=\"M3 12h.01\" />\n  <path d=\"M3 19h.01\" />\n  <path d=\"M8 5h13\" />\n  <path d=\"M8 12h13\" />\n  <path d=\"M8 19h13\" />", "messages-square": "<path d=\"M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\" />\n  <path d=\"M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1\" />", "pin": "<path d=\"M12 17v5\" />\n  <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "plus": "<path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />", "search": "<path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />", "group": "<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" />\n  <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" />\n  <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" />\n  <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" />\n  <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />"};
 // EAN values are identifiers. Never coerce the whole code to a number.
 const stockScan=(()=>{
   function valid(code){
@@ -1233,6 +1386,7 @@ const workArea=(()=>{
   site.innerHTML=head(modules[key][0],edit?'Zobrazení a správa':'Pouze ke čtení')+`<div class="stack" style="padding-bottom:32px"><div class="between"><span class="pill ${edit?'green':'blue'}">${edit?'Můžete upravovat':'Můžete prohlížet'}</span><button id="refreshModule">${ic('refresh-cw')}Obnovit</button></div><div id="advisory" hidden></div><div class="card" id="workModule"></div></div>`
   $('refreshModule').onclick=()=>render()
   const root=$('workModule')
+  if(key==='tasks'&&(user.admin||!user.permissions.includes('no_assignments')))$('refreshModule').insertAdjacentHTML('beforebegin','<a class="btn" href="#ukolnicek">Úkolníček · zadat úkol kolegovi</a>')
   if(key==='stock'&&user.admin)$('refreshModule').insertAdjacentHTML('beforebegin','<a class="btn" href="/vedeni#sklad">Ceny a nákupy ve vedení</a>')
   if(!res.data){
    root.innerHTML=`<p>Správce zatím nepřipravil podklady.${user.admin?' <a href="/vedeni">Otevřít Vedení kliniky</a>':''}</p>`
@@ -1282,6 +1436,8 @@ const accounts=(()=>{
   project:'Přidat milník z nabídky, upravit termín a splnění.'
  }
  const keys=Object.keys(sections)
+ const personal={assignments:'Úkolníček',chat:'Týmový chat'}
+ const allowed=perms=>Object.keys(personal).filter(k=>!perms.includes('no_'+k)).map(k=>personal[k])
  const labels={all:'Všechny',pending:'Ke schválení',active:'Aktivní',disabled:'Pozastavené'}
  const status={pending:['Čeká','amber'],active:['Aktivní','green'],disabled:['Pozastaveno','red']}
  const date=new Intl.DateTimeFormat('cs-CZ',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Prague'})
@@ -1296,6 +1452,7 @@ const accounts=(()=>{
   const read=keys.filter(k=>perms.includes(k)&&!perms.includes('edit_'+k))
   const edit=keys.filter(k=>perms.includes('edit_'+k))
   const lines=[perms.includes('submit')?'Docházka s odesláním':perms.includes('attendance')?'Vlastní docházka':'']
+  lines.push(...allowed(perms))
   if(read.length)lines.push('Čtení ('+read.length+')')
   if(edit.length)lines.push('Správa ('+edit.length+')')
   return lines.filter(Boolean).join(' · ')||'Pouze obědy'
@@ -1392,7 +1549,7 @@ const accounts=(()=>{
  function historyItem(item){
   const desc={opened:'Registrace otevřeny',closed:'Registrace pozastaveny',active:'Účet je aktivní',disabled:'Přístup odebrán',pending:'Čeká na schválení'}[item.status]
   const perms=item.permissions
-  const lines=item.status==='active'?['Vlastní obědy',...Object.entries(modules)
+  const lines=item.status==='active'?['Vlastní obědy',...allowed(perms),...Object.entries(modules)
    .filter(([k])=>perms.includes(k))
    .map(([k,v])=>v[0]+(keys.includes(k)?(perms.includes('edit_'+k)?' (správa)':' (čtení)'):''))]:[]
   return `<div class="ac-entry"><div class="small muted">${esc(date.format(item.stamp*1000))}</div>
@@ -1422,6 +1579,7 @@ const accounts=(()=>{
     <div class="ac-own">
       <label>${check('attendance','Moje docházka')}<span>Moje docházka<small>Vyplnit a vytisknout vlastní výkaz.</small></span></label>
       <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Odeslat výkaz účetní s kopií majiteli.</small></span></label>
+      ${Object.entries(personal).map(([key,title])=>`<label><input type="checkbox" name="${key}" aria-label="${title}" ${u.permissions.includes('no_'+key)?'':'checked'}><span>${title}<small>${key==='chat'?'Psát kolegům a vytvářet skupiny.':'Zadávat a přijímat osobní úkoly.'}</small></span></label>`).join('')}
     </div>
     <div class="ac-grid">
      <div class="ac-heading"><b>Týmové přehledy</b><span>Vidět</span><span>Spravovat</span></div>
@@ -1464,7 +1622,8 @@ const accounts=(()=>{
   const apply=async status=>{
    if(sending)return
    sending=true
-   const permissions=status==='active'?[...form.querySelectorAll('input:checked')].map(input=>input.name):[]
+   const permissions=status==='active'?[...form.querySelectorAll('input:checked')].map(input=>input.name).filter(k=>!Object.hasOwn(personal,k)):[]
+   if(status==='active')for(const key of Object.keys(personal))if(!field(key).checked)permissions.push('no_'+key)
    const previous={status:u.status,permissions:u.permissions}
    try{
     await call('users',{id,status,permissions,previous})
@@ -1494,6 +1653,676 @@ const accounts=(()=>{
 function rights(id){accounts.edit(id)}
 
 ;
+// All task data and drafts stay in the current signed-in view.
+const assignments=(()=>{
+  let cleanup=null
+  function stop(){
+    if(cleanup)cleanup()
+    cleanup=null
+  }
+  const statusNames={new:'Nový',rejected:'Zamítnuto',working:'Pracuje se',done:'Hotovo'}
+  const statusKeys=Object.keys(statusNames)
+  const dateTime=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'})
+  const dateOnly=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium'})
+  const dayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'})
+  const stamp=iso=>`<time datetime="${esc(iso)}">${esc(dateTime.format(new Date(iso)))}</time>`
+  const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+  function badge(status){
+    if(!statusKeys.includes(status))return ''
+    return `<span class="as-state as-${status}">${statusNames[status]}</span>`
+  }
+  function due(task){
+    if(!task.due)return 'Bez termínu'
+    const late=!['done','rejected'].includes(task.status)&&task.due<dayKey.format(new Date())
+    return `<span class="${late?'as-late':''}">${late?'Po termínu · ':'Do '}${esc(dateOnly.format(new Date(task.due+'T12:00:00Z')))}</span>`
+  }
+  function timeline(task){
+    // Use the participants on the task itself even if an account is no longer active.
+    const events=task.events.map((e,i)=>({e,i})).sort((a,b)=>Date.parse(b.e.at)-Date.parse(a.e.at)||b.i-a.i)
+    return `<section class="as-timeline"><h3>Historie <span>${events.length}</span></h3>
+      <ol aria-label="Historie úkolu od nejnovější změny" tabindex="0">${events.map(({e})=>{
+        const author=e.author===task.creator?task.creatorName:e.author===task.assignee?task.assigneeName:'Člen týmu'
+        return `<li><div class="between"><b>${esc(author)}</b>${stamp(e.at)}</div>
+          ${e.status==='new'?'<span class="as-event">Zadání úkolu</span>':badge(e.status)}
+          ${e.note?`<p>${esc(e.note)}</p>`:''}</li>`
+      }).join('')}</ol></section>`
+  }
+  function open(site,head){
+    stop()
+    const me=user.id
+    site.innerHTML=head('Úkolníček','Úkoly mezi kolegy a společné poznámky k jejich řešení.')+`
+      <div class="as-board">
+        <div class="as-bar between">
+          <div class="as-tabs" role="group" aria-label="Moje úkoly">
+            <button type="button" data-as-box="in" aria-pressed="true">Přijaté <span>0</span></button>
+            <button type="button" data-as-box="out" aria-pressed="false">Odeslané <span>0</span></button>
+          </div>
+          <div class="row"><button id="asRefresh" type="button">${ic('refresh-cw')}Obnovit</button>
+            <button class="primary" type="button" id="asCreate" disabled>${ic('plus')}Nový úkol</button></div>
+        </div>
+        <div class="error" id="asError" role="alert"></div>
+        <div class="as-workspace">
+          <section class="card as-inbox" aria-label="Seznam úkolů">
+            <div class="between as-filter"><b id="asCount" aria-live="polite">Načítám…</b>
+              <select id="asFilter" aria-label="Filtrovat podle stavu"><option value="">Všechny stavy</option>
+                ${statusKeys.map(key=>`<option value="${key}">${statusNames[key]}</option>`).join('')}</select>
+            </div>
+            <div class="as-list" id="asList"></div>
+          </section>
+          <section class="card as-detail" id="asPanel" aria-label="Detail úkolu" tabindex="-1"></section>
+        </div>
+        <p class="as-privacy">${ic('shield-check')}Do úkolů ani poznámek nepište údaje o pacientech.</p>
+      </div>`
+    const board=site.querySelector('.as-board'),panel=$('asPanel'),list=$('asList'),filter=$('asFilter')
+    const refresh=$('asRefresh'),create=$('asCreate'),error=$('asError')
+    const tabs=[...board.querySelectorAll('[data-as-box]')]
+    const notes=new Map(),requests=new Map()
+    let alive=true,busy=false,loading=false,generation=0,box='in',selected=null,data=null
+    const current=()=>alive&&board.isConnected&&user?.id===me
+    const taskById=id=>data?.tasks.find(t=>t.id===id)
+    const colleagues=()=>data?.people.filter(p=>p.id!==me)||[]
+    const back=`<button type="button" class="plain as-back" data-as-back>${ic('arrow-left')}Seznam úkolů</button>`
+    function drawList(){
+      if(!data)return
+      const mine=data.tasks.filter(t=>t.assignee===me)
+      const sent=data.tasks.filter(t=>t.creator===me)
+      for(const tab of tabs){
+        tab.setAttribute('aria-pressed',String(tab.dataset.asBox===box))
+        tab.querySelector('span').textContent=tab.dataset.asBox==='in'?mine.length:sent.length
+      }
+      const tasks=box==='in'?mine:sent
+      const visible=tasks.filter(t=>!filter.value||t.status===filter.value)
+      $('asCount').textContent=filter.value?`Zobrazeno ${visible.length} z ${tasks.length}`:`Celkem ${tasks.length}`
+      const markup=visible.map(t=>`<button type="button" class="as-item" data-as-task="${esc(t.id)}" aria-pressed="${selected===t.id}">
+        <span class="between">${badge(t.status)}<span class="as-due">${due(t)}</span></span>
+        <strong>${esc(t.title)}</strong>
+        <span class="as-peer">${box==='in'?'Od '+esc(t.creatorName):'Pro '+esc(t.assigneeName)}</span>
+        <span class="as-updated">${stamp(t.updated)}${notes.get(t.id)?.note?'<em>Rozepsáno</em>':''}</span></button>`).join('')
+      list.innerHTML=markup||`<div class="as-empty">${ic('inbox')}<b>${filter.value?'Tomuto filtru neodpovídá žádný úkol.':box==='in'?'Zatím nemáte žádné přijaté úkoly.':'Zatím jste nikomu úkol nezadali.'}</b>
+        ${filter.value?'<button class="plain" type="button" data-as-reset>Zobrazit všechny stavy</button>':''}</div>`
+    }
+    const noteField=(text,value='')=>`<label>${text}<textarea rows="3" name="note" maxlength="1200" autocomplete="off" placeholder="Napište poznámku pro kolegu…">${esc(value)}</textarea></label>`
+    const formError='<div class="error" role="alert" data-as-error></div>'
+    function drawNew(){
+      const draft=notes.get('create')||{}
+      const people=colleagues()
+      panel.innerHTML=`${back}<h2>Nový úkol</h2>${!people.length?
+        '<p>Pro zadání úkolu je potřeba další aktivní účet. Požádejte správce o schválení kolegy.</p>':
+        `<form id="asCreateForm" class="stack" autocomplete="off">
+          <label>Komu úkol zadáte<select name="assignee" required>
+            <option value="">Vyberte kolegu</option>
+            ${people.map(p=>`<option value="${esc(p.id)}" ${Number(draft.assignee)===p.id?'selected':''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}
+          </select></label>
+          <label>Název úkolu<input name="title" type="text" required maxlength="140" value="${esc(draft.title)}" placeholder="Např. Doplnit materiál v ordinaci"></label>
+          <label>Termín (volitelně)<input type="date" name="due" value="${esc(draft.due)}"></label>
+          ${noteField('Poznámka (volitelně)',draft.note)}
+          ${formError}<div class="row end"><button type="button" data-as-cancel>Zrušit</button>
+          <button type="submit" class="primary">${ic('send')}Zadat úkol</button></div>
+        </form>`}`
+      const form=$('asCreateForm')
+      if(!form)return
+      form.oninput=()=>notes.set('create',Object.fromEntries(new FormData(form)))
+      form.onsubmit=e=>{
+        e.preventDefault()
+        const values=Object.fromEntries(new FormData(form))
+        const msg=form.querySelector('[data-as-error]')
+        if(!values.title.trim()){msg.textContent='Doplňte název úkolu.';form.elements.title.focus();return}
+        if(!colleagues().some(p=>p.id===Number(values.assignee))){msg.textContent='Vyberte aktivního kolegu.';return}
+        submit(form,'create',{action:'create',title:values.title.trim(),assignee:Number(values.assignee),due:values.due,note:values.note.trim()})
+      }
+    }
+    function detailHeader(t){
+      return `<div class="between">${badge(t.status)}<span class="as-due">${due(t)}</span></div>
+        <h2>${esc(t.title)}</h2>
+        <div class="as-participants"><div>Zadavatel<b>${esc(t.creatorName)}</b></div><div>Řeší<b>${esc(t.assigneeName)}</b></div></div>`
+    }
+    function drawTask(task){
+      const canChange=task.assignee===me
+      const draft=notes.get(task.id)||{note:'',status:'',version:task.version}
+      const stale=draft.version!==task.version
+      const full=task.events.length>=100
+      panel.innerHTML=`${back}<div class="as-summary">${detailHeader(task)}</div>
+        ${full?'<p class="note">Tento úkol už má 100 záznamů. Pro další práci zadejte nový úkol.</p>':
+        `<form id="asUpdateForm" class="stack" autocomplete="off">
+          ${stale?'<p class="note" role="status">Úkol se mezitím změnil. Před odesláním zkontrolujte historii a případně znovu zvolte stav.</p>':''}
+          ${canChange?`<div><b class="as-label">Změna stavu</b>
+            <div class="as-choices" role="group" aria-label="Nový stav úkolu">
+            ${statusKeys.slice(1).map(s=>`<button type="button" class="as-${s}" data-as-status="${s}" aria-pressed="false" ${s===task.status?'disabled':''}>${statusNames[s]}</button>`).join('')}
+            </div></div>`:'<p class="small">Stav mění kolega, který má úkol na starosti. Můžete přidat poznámku.</p>'}
+          ${noteField('Poznámka',draft.note)}${formError}
+          <div class="row end"><button class="primary" type="submit"></button></div>
+        </form>`}
+        ${timeline(task)}`
+      const form=$('asUpdateForm')
+      if(!form)return
+      let status=canChange&&!stale&&draft.status!==task.status?draft.status:''
+      const choices=[...form.querySelectorAll('[data-as-status]')],send=form.querySelector('button[type=submit]')
+      function sync(){
+        const note=form.elements.note.value
+        choices.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.asStatus===status)))
+        send.textContent=status?'Potvrdit stav · '+statusNames[status]:'Přidat poznámku'
+        send.disabled=!status&&!note.trim()
+        if(note||status)notes.set(task.id,{note,status,version:task.version})
+        else notes.delete(task.id)
+      }
+      choices.forEach(btn=>btn.onclick=()=>{status=status===btn.dataset.asStatus?'':btn.dataset.asStatus;sync()})
+      form.elements.note.oninput=sync
+      sync()
+      form.onsubmit=e=>{
+        e.preventDefault()
+        const note=form.elements.note.value.trim()
+        if(!note&&!status)return
+        submit(form,task.id,{action:'update',id:task.id,version:task.version,status,note})
+      }
+    }
+    function drawPanel(){
+      board.classList.toggle('as-open',selected!==null)
+      if(selected==='create')return drawNew()
+      const t=taskById(selected)
+      if(t)return drawTask(t)
+      panel.innerHTML=`<div class="as-empty">${ic('list-checks')}<h2>${data?.tasks.length?'Vyberte úkol':'Úkoly mezi kolegy'}</h2>
+        <p>${data&&!colleagues().length?'Pro zadávání úkolů potřebujete dalšího aktivního kolegu.':'V detailu uvidíte stav, termín a všechny poznámky. Nový úkol můžete zadat tlačítkem nahoře.'}</p></div>`
+    }
+    function choose(id){
+      if(busy)return
+      selected=id
+      drawList()
+      drawPanel()
+      if(id!==null)panel.focus({preventScroll:true})
+      if(window.matchMedia('(max-width:760px)').matches)board.scrollIntoView({block:'start'})
+    }
+    async function refreshData(manual=false){
+      if(!current()||busy||loading)return
+      const seq=++generation
+      loading=true
+      refresh.disabled=true
+      try{
+        const result=await call('assignments?user='+encodeURIComponent(me))
+        if(!current()||seq!==generation)return
+        if(result.me!==me){stop();location.reload();return}
+        error.textContent=''
+        const prior=taskById(selected)
+        const priorPeople=data?.people
+        const first=!data
+        const changed=first||JSON.stringify(data)!==JSON.stringify(result)
+        data=result
+        create.disabled=false
+        if(changed||manual){
+          const next=taskById(selected)
+          const focused=panel.contains(document.activeElement)?document.activeElement:null
+          const name=focused?.name,caret=focused?.selectionStart
+          const formNew=selected==='create'
+          const redetail=first||(!formNew&&prior?.version!==next?.version)||
+            (formNew&&JSON.stringify(priorPeople)!==JSON.stringify(data.people))||
+            (selected===null&&changed)
+          if(typeof selected==='number'&&!next){notes.delete(selected);requests.delete(selected);selected=null}
+          if(!formNew&&next&&prior?.version!==next.version&&notes.has(next.id)){
+            notes.get(next.id).status=''
+          }
+          if(changed)drawList()
+          if(redetail){
+            drawPanel()
+            const restore=name&&panel.querySelector('form')?.elements.namedItem(name)
+            if(restore){
+              restore.focus({preventScroll:true})
+              if(caret!=null)restore.setSelectionRange(caret,caret)
+            }
+          }
+        }
+        if(manual)flash('Přehled je aktuální.')
+      }catch(e){
+        if(!current()||seq!==generation)return
+        if(e.status===403){stop();location.replace('/');return}
+        error.textContent=e.message||'Načtení se nezdařilo. Zkuste obnovit přehled.'
+        if(!data)$('asCount').textContent='Přehled není dostupný'
+      }finally{
+        if(current()&&seq===generation){loading=false;refresh.disabled=false}
+      }
+    }
+    async function submit(form,key,payload){
+      if(busy||!current())return
+      busy=true
+      generation++
+      loading=false
+      const msg=form.querySelector('[data-as-error]')
+      msg.textContent=''
+      const disabled=[...board.querySelectorAll('button:not(:disabled),input,select,textarea')]
+      disabled.forEach(el=>el.disabled=true)
+      // Reusing the nonce on an identical retry protects against ambiguous network failures.
+      const signature=JSON.stringify(payload)
+      if(requests.get(key)?.signature!==signature)requests.set(key,{signature,nonce:nonce()})
+      let saved=null,conflict=false
+      try{
+        saved=await call('assignments',{...payload,user:me,nonce:requests.get(key).nonce})
+      }catch(e){
+        if(!current())return
+        msg.textContent=e.message
+        conflict=e.status===409
+      }finally{
+        if(current()){
+          busy=false
+          disabled.forEach(el=>el.disabled=false)
+          refresh.disabled=false
+        }
+      }
+      if(!current())return
+      if(!saved){
+        if(conflict)await refreshData()
+        return
+      }
+      notes.delete(key)
+      requests.delete(key)
+      if(key==='create')box='out'
+      filter.value=''
+      selected=saved.id
+      // Do not leave an already accepted form active if the following read fails.
+      panel.innerHTML='<p role="status">Uloženo. Načítám aktuální údaje…</p>'
+      data=null
+      create.disabled=true
+      list.replaceChildren()
+      $('asCount').textContent='Načítám…'
+      flash(key==='create'?'Úkol byl zadán.':'Změna byla uložena.')
+      await refreshData()
+      if(current()&&!data)panel.innerHTML=back+'<p>Uloženo. Pro zobrazení změny obnovte přehled.</p>'
+    }
+    tabs.forEach(tab=>tab.onclick=()=>{box=tab.dataset.asBox;filter.value='';choose(null)})
+    filter.onchange=()=>choose(null)
+    list.onclick=e=>{
+      const row=e.target.closest('[data-as-task]')
+      if(row)choose(Number(row.dataset.asTask))
+      if(e.target.closest('[data-as-reset]')){filter.value='';choose(null)}
+    }
+    panel.onclick=e=>{
+      if(e.target.closest('[data-as-cancel]')){notes.delete('create');requests.delete('create');choose(null)}
+      if(e.target.closest('[data-as-back]'))choose(null)
+    }
+    create.onclick=()=>choose('create')
+    refresh.onclick=()=>refreshData(true)
+    const poll=()=>{if(!document.hidden)refreshData()}
+    const timer=setInterval(poll,20000)
+    document.addEventListener('visibilitychange',poll)
+    window.addEventListener('pagehide',stop)
+    cleanup=()=>{
+      alive=false
+      generation++
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange',poll)
+      window.removeEventListener('pagehide',stop)
+      notes.clear()
+      requests.clear()
+      data=null
+      board.replaceChildren()
+    }
+    return refreshData()
+  }
+  return {open,stop}
+})()
+
+;
+// Internal conversation data and drafts stay in memory only while this screen is open.
+const messenger=(()=>{
+  let cleanup
+  function stop(){
+    if(cleanup)cleanup()
+    cleanup=null
+  }
+  async function open(site,head){
+    stop()
+    const me=user.id
+    site.innerHTML=head('Týmový chat','Pro domluvu v týmu. Nesdílejte údaje pacientů ani přístupové údaje.')+`
+      <div id="chatNotice" class="note" role="status" hidden></div>
+      <section id="chatPanel" aria-label="Interní komunikace">
+        <aside class="msgSide">
+          <div class="msgTop"><h2>Konverzace</h2>
+            <button type="button" class="primary" id="chatNew" disabled>${ic('plus')}Nová</button>
+          </div>
+          <div class="msgLists" id="chatRooms"><p class="msgInfo">Načítám konverzace…</p></div>
+        </aside>
+        <div id="chatDetail" class="msgDetail"></div>
+      </section>`
+    const panel=$('chatPanel'),roomList=$('chatRooms'),detail=$('chatDetail'),notice=$('chatNotice')
+    const people=new Map(),drafts=new Map(),pending=new Map()
+    const base='chat?user='+me
+    const clock=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'})
+    const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'long',year:'numeric'})
+    const short=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric'})
+    const today=d=>date.format(d)===date.format(new Date())
+    let active=true,rooms=[],thread=null,loaded=false,indexSeq=0,loading=false
+    const alive=()=>active&&panel.isConnected&&user?.id===me
+    const current=t=>alive()&&thread===t
+    const fullName=id=>people.get(id)?.name||'Bývalý člen týmu'
+    const name=r=>r.title||fullName(r.members.find(id=>id!==me))
+    const initials=s=>String(s).trim().split(/\s+/).filter(w=>!w.endsWith('.')).slice(0,2).map(w=>Array.from(w)[0]).join('').toLocaleUpperCase('cs-CZ')
+    const avatar=(label,group=false)=>`<span class="msgAvatar${group?' msgGroup':''}" aria-hidden="true">${group?ic('users'):esc(initials(label))}</span>`
+    const back=`<button type="button" data-chat-back title="Konverzace" aria-label="Zpět na konverzace">${ic('arrow-left')}</button>`
+    const request=(action,data)=>call('chat',{user:me,action,...data})
+    const room=id=>rooms.find(r=>r.id===id)
+    const membership=r=>r.members.map(id=>people.has(id)?id:-id).join(',')
+    const closeError=e=>[401,403].includes(e?.status)
+    function alertText(text=''){
+      if(!alive())return
+      notice.textContent=text
+      notice.hidden=!text
+    }
+    function fail(e){
+      if(!alive())return
+      if(closeError(e)){
+        stop()
+        notice.hidden=false
+        notice.textContent='Přístup k chatu se změnil. Otevřete portál znovu.'
+      }else alertText(e.message||'Načítání se nezdařilo. Zkusím to znovu.')
+    }
+    function drawList(){
+      const html=rooms.map(r=>{
+        const last=r.last,d=last?new Date(last.at):null
+        const title=name(r)
+        const snippet=last?(last.author===me?'Vy: ':r.title?fullName(last.author)+': ':'')+last.text:'Zatím bez zpráv'
+        return `<button type="button" class="msgRoom" data-chat-room="${r.id}" aria-current="${thread?.id===r.id}">
+          ${avatar(title,!!r.title)}
+          <span class="msgPreview"><b>${esc(title)}</b><span>${esc(snippet.slice(0,160))}</span></span>
+          <span class="msgMeta">${d?`<time datetime="${esc(last.at)}">${today(d)?clock.format(d):short.format(d)}</time>`:''}
+          ${r.unread?`<b class="msgBadge" aria-label="Nepřečteno ${r.unread}">${r.unread>99?'99+':r.unread}</b>`:''}</span>
+        </button>`
+      }).join('')||'<p class="msgInfo">Zatím nemáte žádné konverzace. Začněte tlačítkem Nová.</p>'
+      if(roomList._html===html)return
+      const previous=roomList.scrollTop, focus=document.activeElement?.dataset?.chatRoom
+      roomList.innerHTML=roomList._html=html
+      roomList.scrollTop=previous
+      if(focus)roomList.querySelector('[data-chat-room="'+Number(focus)+'"]')?.focus({preventScroll:true})
+    }
+    function welcome(){
+      thread=null
+      panel.classList.remove('msgShow')
+      detail.innerHTML=`<div class="msgWelcome">${ic('messages-square')}<h2>Domluva s kolegy</h2>
+        <p>Vyberte konverzaci nebo napište kolegovi či skupině.</p>
+        <button type="button" id="chatStart">${ic('square-pen')}Nová konverzace</button></div>`
+      $('chatStart').onclick=()=>create(false)
+      if(loaded)drawList()
+    }
+    function create(group){
+      thread=null
+      panel.classList.add('msgShow')
+      drawList()
+      const other=Array.from(people.values()).filter(p=>p.id!==me).sort((a,b)=>a.name.localeCompare(b.name,'cs'))
+      detail.innerHTML=`<div class="msgTop">${back}<h2>Nová konverzace</h2></div>
+        <form id="chatCreate" class="msgChoose">
+          <div class="msgTabs"><button type="button" data-chat-direct aria-pressed="${!group}">${ic('user')}Ve dvou</button>
+            <button type="button" data-chat-group aria-pressed="${group}">${ic('users')}Skupina</button></div>
+          ${group?'<label>Název skupiny<input name="title" maxlength="80" autocomplete="off" placeholder="Např. Recepce" required></label>':''}
+          <div><h3>${group?'Vyberte alespoň dva kolegy':'Komu chcete napsat?'}</h3>
+          ${!other.length?'<p class="msgInfo">Zatím tu nejsou další aktivní kolegové.</p>':
+            group&&other.length<2?'<p class="msgInfo">K vytvoření skupiny potřebujete dva další aktivní kolegy.</p>':''}</div>
+          <div class="msgContacts">${other.map(p=>`<label class="msgContact">
+            <input type="${group?'checkbox':'radio'}" name="members" value="${p.id}">
+            ${avatar(p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span></label>`).join('')}</div>
+          <div class="msgFoot"><div class="error" role="alert"></div>
+            <button type="submit" class="primary" disabled>${group?'Vytvořit skupinu':'Otevřít konverzaci'}${ic('arrow-right')}</button></div>
+        </form>`
+      const form=$('chatCreate'),btn=form.querySelector('button[type=submit]')
+      const members=()=>new FormData(form).getAll('members').map(Number)
+      form.querySelector('[data-chat-direct]').onclick=()=>{if(group)create(false)}
+      form.querySelector('[data-chat-group]').onclick=()=>{if(!group)create(true)}
+      form.oninput=()=>{btn.disabled=members().length<(group?2:1)||group&&!form.elements.title.value.trim()}
+      form.onsubmit=async e=>{
+        e.preventDefault()
+        if(btn.disabled)return
+        const ids=members(),title=group?form.elements.title.value.trim():''
+        for(const ctrl of form.elements)ctrl.disabled=true
+        try{
+          const result=await request('create',{title,members:ids})
+          if(!alive()||!form.isConnected)return
+          await refresh()
+          if(!alive()||!form.isConnected)return
+          if(room(result.id))select(result.id)
+          else throw Error('Konverzaci se nepodařilo načíst. Obnovte seznam.')
+        }catch(e){
+          if(!alive()||!form.isConnected)return
+          for(const ctrl of form.elements)ctrl.disabled=false
+          form.querySelector('.error').textContent=e.message
+        }
+      }
+    }
+    function select(id){
+      if(!room(id)||thread?.id===id)return
+      const t=thread={id,messages:[],writable:false,readBusy:false,older:false,seq:0,more:false,forceEnd:false}
+      panel.classList.add('msgShow')
+      drawList()
+      detail.innerHTML=`<div class="msgTop">${back}<div id="chatTitle" class="msgWho"><h2>${esc(name(room(id)))}</h2></div></div>
+        <div class="msgFlow">
+          <div id="chatScroll" tabindex="0" aria-label="Historie konverzace">
+            <button type="button" id="chatOlder" hidden>${ic('chevron-up')}Starší zprávy</button>
+            <div id="chatMessages" role="log" aria-live="polite" aria-relevant="additions"><p class="msgInfo">Načítám zprávy…</p></div>
+          </div>
+          <button type="button" id="chatJump" hidden>Nové zprávy ${ic('arrow-down')}</button>
+        </div>
+        <form id="chatCompose">
+          <div id="chatError" class="error" role="alert"></div>
+          <div class="msgWrite"><textarea id="chatText" aria-label="Zpráva" placeholder="Napište zprávu…" rows="2" maxlength="2000" autocomplete="off" disabled></textarea>
+          <button type="submit" id="chatSend" class="primary" disabled>${ic('send')}<span>Odeslat</span></button></div>
+          <div class="msgHints"><span id="chatHint">Bez údajů pacientů</span><span id="chatCount"></span></div>
+        </form>`
+      t.scroller=$('chatScroll')
+      t.text=$('chatText')
+      t.text.value=drafts.get(id)?.text||''
+      t.text.oninput=()=>{
+        if(t.text.value)drafts.set(id,{text:t.text.value})
+        else drafts.delete(id)
+        controls(t)
+      }
+      t.text.onkeydown=e=>{
+        if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){
+          e.preventDefault()
+          $('chatCompose').requestSubmit()
+        }
+      }
+      $('chatCompose').onsubmit=e=>{e.preventDefault();send(t)}
+      $('chatOlder').onclick=()=>load(t,true)
+      $('chatJump').onclick=()=>end(t)
+      t.scroller.onscroll=()=>{if(current(t)&&nearEnd(t))mark(t)}
+      controls(t)
+      load(t)
+    }
+    function controls(t){
+      if(!current(t))return
+      $('chatCount').textContent=t.text.value.length+' / 2 000'
+      t.text.disabled=!t.writable
+      $('chatSend').disabled=!t.writable||!t.text.value.trim()||pending.has(t.id)
+      $('chatSend').setAttribute('aria-label',pending.has(t.id)?'Odesílám':'Odeslat')
+      $('chatHint').textContent=t.writable?'Bez údajů pacientů · Ctrl + Enter odešle zprávu':t.loaded?'Konverzace je jen pro čtení.':'Načítám…'
+    }
+    async function send(t){
+      const id=t.id,draft=drafts.get(id)
+      if(!current(t)||!t.writable||pending.has(id)||!draft?.text.trim())return
+      if(!draft.nonce)draft.nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+      pending.set(id,draft.nonce)
+      $('chatError').textContent=''
+      controls(t)
+      try{
+        await request('send',{room:id,text:draft.text.trim(),nonce:draft.nonce})
+        if(!alive())return
+        if(drafts.get(id)===draft){
+          drafts.delete(id)
+          if(thread?.id===id)thread.text.value=''
+        }
+        if(thread?.id===id){
+          thread.forceEnd=true
+          if(document.activeElement===$('chatSend'))thread.text.focus({preventScroll:true})
+        }
+        await refresh()
+      }catch(e){
+        if(!alive())return
+        if(thread?.id===id)$('chatError').textContent=e.message
+        else flash('Zpráva se neodeslala. Zkontrolujte rozepsaný text v konverzaci.')
+      }finally{
+        pending.delete(id)
+        if(alive()&&thread?.id===id)controls(thread)
+      }
+    }
+
+    function nearEnd(t){
+      const s=t.scroller
+      return s.scrollHeight-s.clientHeight-s.scrollTop<42
+    }
+    function end(t){
+      t.scroller.scrollTop=t.scroller.scrollHeight
+      mark(t)
+    }
+    async function mark(t){
+      if(!current(t)||document.hidden||!nearEnd(t))return
+      $('chatJump').hidden=true
+      const r=room(t.id),until=t.messages.at(-1)?.id
+      if(!until||!r?.unread||t.readBusy||until<r.last?.id||t.readUntil>=until)return
+      t.readBusy=true
+      try{
+        await request('read',{room:t.id,until})
+        if(!current(t))return
+        t.readUntil=until
+        const currentRoom=room(t.id)
+        if(currentRoom?.last?.id<=until){currentRoom.unread=0;drawList()}
+      }catch(e){if(current(t))fail(e)}
+      finally{t.readBusy=false}
+    }
+    function paint(t,older,first){
+      const area=t.scroller,target=$('chatMessages')
+      const atEnd=nearEnd(t),top=area.scrollTop,height=area.scrollHeight
+      let day=''
+      const html=t.messages.map(m=>{
+        const d=new Date(m.at),title=date.format(d),change=day!==title
+        day=title
+        const self=m.author===me
+        return `${change?`<div class="msgDay">${today(d)?'Dnes':title}</div>`:''}
+          <div class="msgBubble${self?' msgMine':''}" data-chat-message="${m.id}">
+            <div class="msgBy"><b>${self?'Vy':esc(t.names.get(m.author)||fullName(m.author))}</b>
+            <time datetime="${esc(m.at)}">${clock.format(d)}</time></div><div class="msgText" dir="auto">${esc(m.text)}</div>
+          </div>`
+      }).join('')
+      $('chatOlder').hidden=!t.more
+      target.innerHTML=html||'<p class="msgInfo">Zatím tu nejsou žádné zprávy.</p>'
+      if(older)area.scrollTop=top+area.scrollHeight-height
+      else if(first||atEnd||t.forceEnd){
+        t.forceEnd=false
+        end(t)
+      }else{
+        area.scrollTop=top
+        $('chatJump').hidden=false
+      }
+    }
+    async function load(t,older=false){
+      if(!current(t)||t.older||older&&!t.more)return
+      const seq=++t.seq,id=t.id
+      const url=base+'&room='+id
+      const before=older?t.messages[0]?.id:null
+      t.older=older
+      t.busy=true
+      $('chatOlder').disabled=true
+      try{
+        const result=await call(url+(older?'&before='+before:''))
+        if(!current(t)||seq!==t.seq)return
+        const first=!t.loaded
+        const last=t.messages.at(-1)?.id
+        const newer=result.messages
+        // Fill a gap if more than one page arrived while the tab was hidden.
+        let more=result.more
+        while(!older&&last&&more&&newer.length&&newer[0].id>last){
+          const block=await call(url+'&before='+newer[0].id)
+          if(!current(t)||seq!==t.seq)return
+          if(!block.messages.length||block.messages[0].id>=newer[0].id)break
+          newer.unshift(...block.messages)
+          more=block.more
+        }
+        t.names=new Map(result.members.map(p=>[p.id,p.name]))
+        t.loaded=true
+        t.writable=result.writable
+        t.members=membership(room(id))
+        const members=result.members.filter(p=>p.id!==me)
+        const title=room(id).title||members[0]?.name||name(room(id))
+        const subtitle=room(id).title?result.members.map(p=>p.id===me?'Vy':p.name).join(', '):members[0]?.role
+        $('chatTitle').innerHTML=`<h2>${esc(title)}</h2>${subtitle?`<p>${esc(subtitle)}</p>`:''}`
+        if(older||first)t.more=result.more
+        const previous=t.messages.length
+        const byId=new Map(t.messages.map(m=>[m.id,m]))
+        for(const m of newer)byId.set(m.id,m)
+        t.messages=Array.from(byId.values()).sort((a,b)=>a.id-b.id)
+        controls(t)
+        if(first||older||previous!==t.messages.length||t.forceEnd)paint(t,older,first)
+        if(!older)mark(t)
+      }catch(e){
+        if(!current(t)||seq!==t.seq)return
+        if(closeError(e)||e.status===404){welcome();refresh()}
+        else fail(e)
+      }finally{
+        if(current(t)&&seq===t.seq){
+          t.older=false
+          t.busy=false
+          $('chatOlder').disabled=false
+        }
+      }
+    }
+    async function refresh(){
+      if(!alive())return
+      const seq=++indexSeq
+      loading=true
+      try{
+        const data=await call(base)
+        if(!alive()||seq!==indexSeq)return
+        if(data.me!==me){stop();return}
+        alertText()
+        loaded=true
+        people.clear()
+        for(const p of data.people)people.set(p.id,p)
+        rooms=data.rooms
+        if(thread&&!room(thread.id))welcome()
+        const t=thread
+        const r=t&&room(t.id)
+        if(r&&t.readUntil>=r.last?.id)r.unread=0
+        drawList()
+        $('chatNew').disabled=false
+        if(t&&!t.busy){
+          if(!t.loaded||t.forceEnd||r.last?.id!==t.messages.at(-1)?.id||membership(r)!==t.members)
+            await load(t)
+          else mark(t)
+        }
+      }catch(e){
+        if(alive()&&seq===indexSeq)fail(e)
+      }finally{if(seq===indexSeq)loading=false}
+    }
+    function tick(){
+      if(!alive()){if(active)stop();return}
+      if(!document.hidden&&!loading&&!pending.size)refresh()
+    }
+    $('chatNew').onclick=()=>create(false)
+    roomList.onclick=e=>{
+      const btn=e.target.closest('[data-chat-room]')
+      if(btn)select(Number(btn.dataset.chatRoom))
+    }
+    detail.onclick=e=>{if(e.target.closest('[data-chat-back]'))welcome()}
+    const timer=setInterval(tick,8000)
+    document.addEventListener('visibilitychange',tick)
+    window.addEventListener('pagehide',stop)
+    cleanup=()=>{
+      active=false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange',tick)
+      window.removeEventListener('pagehide',stop)
+      people.clear()
+      rooms=[]
+      drafts.clear()
+      pending.clear()
+      thread=null
+      roomList._html=''
+      panel.replaceChildren()
+      panel.remove()
+      notice.textContent=''
+      notice.hidden=true
+    }
+    welcome()
+    await refresh()
+  }
+  return {open,stop}
+})()
+
+
+;
 'use strict';
 const $=id=>document.getElementById(id)
 const esc=v=>String(v??'').replace(/[<>"'&]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -1506,7 +2335,7 @@ const modules={
  shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
  stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
  devices:['Přístroje a revize','Přehled vybavení a servisních termínů.','stethoscope'],
- tasks:['Úkoly','Stav úkolů a termíny dokončení.','list-checks'],
+ tasks:['Provozní úkoly','Společný přehled provozu a termínů.','list-checks'],
  leave:['Dovolené','Počty nepřítomných ve schválených termínech.','calendar-off'],
  team:['Tým kliniky','Jména a pracovní pozice.','users'],
  project:['Rozšíření kliniky','Přípravy a milníky pro rok 2028.','building-2']
@@ -1729,7 +2558,7 @@ function enter(mode='login',notice='',newTab=false){
     return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
    }
    if(fresh.user.admin&&location.pathname==='/vedeni'&&location.hash==='#sklad')location.reload()
-   else if(location.pathname==='/'&&['#obedy','#ucty','#vykazy','#stock'].includes(location.hash))location.reload()
+   else if(location.pathname==='/'&&['#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash))location.reload()
    else location.replace('/')
   }finally{if(submit.isConnected)submit.innerHTML=initial}
  })
@@ -1857,13 +2686,37 @@ function shell(){
  $('logout').onclick=logout
 }
 const back=`<a href="#uvod" class="btn">${ic('arrow-left')} Zpět na portál</a>`
+async function updateInbox(){
+ const chat=document.querySelector('.tile[href="#chat"]'),tasks=document.querySelector('.tile[href="#ukolnicek"]')
+ if(!user||document.hidden||(!chat&&!tasks))return
+ try{
+  const counts=await call('inbox?user='+user.id)
+  for(const [tile,count,label] of [[chat,counts.unread,'Nepřečtené zprávy'],[tasks,counts.opened,'K vyřízení']]){
+   if(!tile?.isConnected)continue
+   tile.querySelector('.teamCount')?.remove()
+   if(!count)continue
+   const badge=document.createElement('span')
+   badge.className='pill amber teamCount'
+   badge.textContent=label+' · '+count
+   tile.querySelector('.symbol').after(badge)
+  }
+ }catch{/* The links remain usable when the summary is temporarily unavailable. */}
+}
 async function render(){
  if(!user)return
+ assignments.stop()
+ messenger.stop()
+ clearTimeout(flashId)
+ $('flash').textContent=''
  $('dlg').close()
  page=location.hash.slice(1)
  const can=key=>user.admin||user.permissions.includes(key)
+ const enabled=key=>user.admin||!user.permissions.includes('no_'+key)
  const head=(title,desc)=>`<div class="head between"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${back}</div>`
  const site=$('site')
+ window.scrollTo(0,0)
+ if(page==='chat'&&enabled('chat'))return messenger.open(site,head)
+ if(page==='ukolnicek'&&enabled('assignments'))return assignments.open(site,head)
  if(page==='obedy'){await meals.open();return}
  if(page==='vykazy'&&user.admin){await reportOverview(site,head);return}
  if(page==='ucty'&&user.admin){
@@ -1876,6 +2729,8 @@ async function render(){
    const cards=[]
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
+   if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
+   if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
    if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
    if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
@@ -1887,6 +2742,7 @@ async function render(){
    ${state.package?`<div class="card stack" style="margin-top:16px"><h2>Nasazení na klinice</h2><p class="small">Balíček pro správce obsahuje portál, formuláře a návod pro Windows. Účty a hesla z tohoto prostředí se do něj nepřenášejí.</p><div class="row"><a class="btn" download href="/Ambroz-portal-Windows.zip">${ic('download')} Portál pro Windows</a>${state.transfer?`<button type="button" id="keyTransfer">${ic('key-round')} Klíč k ekonomice pro Windows</button>`:''}<a class="btn" download href="/Ambroz-dochazka-formulare.zip">${ic('download')} Samostatné formuláře</a></div></div>`:''}`:''}
    ${user.admin?`<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:650">Společné přehledy týmu</summary><p class="small" style="margin:12px 0">Zde uvidíte stejné možnosti správy jako pověření zaměstnanci.</p><div class="row">${Object.entries(modules).slice(2).map(([k,v])=>`<a href="#${k}" class="btn">${ic(v[2])}${esc(v[0])}</a>`).join('')}</div></details>`:''}
    <div class="footer">${user.admin?state.online?'Zkušební provoz · Pracujte pouze s testovacími údaji. Finanční podklady a živé objednávky obědů tu nejsou připojené.':'Účet správce zahrnuje ekonomiku i správu oprávnění. Ekonomika má samostatný třímístný kód majitele.':'Obědy máte k dispozici ve svém účtu. Ostatní části vám povoluje správce.'}</div>`
+   updateInbox()
    if($('securityStart'))$('securityStart').onclick=()=>securityAction('begin')
    if($('keyTransfer'))$('keyTransfer').onclick=transferFinance
  }
@@ -1903,7 +2759,7 @@ async function init(){
   if(location.pathname!=='/'&&location.pathname!=='/index.html'){location.replace('/');return}
   shell();await render()
  }catch(e){
-  $('root').innerHTML='<div id="entry"><div class="card stack"><p>'+esc(e.message)+'</p><button id="retryEntry">Načíst znovu</button></div></div>'
+  $('root').innerHTML='<div id="entry"><div class="card stack"><p>'+esc(e.message)+'</p><button id="retryEntry">Načíst znovu</button><a class="btn" href="/">← Zpět na portál</a></div></div>'
   $('retryEntry').onclick=()=>location.reload()
  }
 }
@@ -1913,9 +2769,11 @@ async function checkSession(){
  try{const latest=await call('state')
  if($('securitySubmit')?.disabled||mfaBefore!==user.mfa)return
  if(JSON.stringify(user)!==JSON.stringify(latest.user))location.reload()
+ else updateInbox()
  }catch{location.replace('/')}
 }
-window.onhashchange=()=>render().catch(e=>flash(e.message))
+window.onhashchange=()=>render().catch(e=>{if($('site'))$('site').innerHTML=`<div class="head between"><p>${esc(e.message)}</p>${back}</div>`})
+window.addEventListener('pagehide',()=>{assignments.stop();messenger.stop()})
 document.addEventListener('visibilitychange',checkSession)
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user)location.replace('/')})

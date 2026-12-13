@@ -13,7 +13,7 @@ import unicodedata
 from contextlib import contextmanager, closing
 
 MODULES = ('agenda', 'shifts', 'stock', 'devices', 'tasks', 'leave', 'team', 'project')
-PERMISSIONS = ('attendance', 'submit', *MODULES, *('edit_' + mod for mod in MODULES))
+PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', *MODULES, *('edit_' + mod for mod in MODULES))
 SESSION_TTL = 8 * 60 * 60
 MAX_SESSIONS = 5
 MAX_PENDING = 50

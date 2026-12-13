@@ -16,7 +16,7 @@ guard=threading.Lock()
 recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password',
-    '/api/security','/api/reports','/api/mailcheck','/api/price',
+    '/api/security','/api/reports','/api/mailcheck','/api/price','/api/assignments','/api/chat','/api/inbox',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/vedeni','/dochazka.html'))
 
 def verify_storage(snapshot, digest, supplied):

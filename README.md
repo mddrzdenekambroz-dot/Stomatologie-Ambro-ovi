@@ -16,7 +16,13 @@ Každý účet může v nabídce Zabezpečení nastavit druhý faktor TOTP a zí
 
 Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pouze v prostředí Vercelu citlivé proměnné `ATTENDANCE_FROM` (účet Gmail), `ATTENDANCE_TO` (účetní), `ATTENDANCE_CC` (kopie) a `GMAIL_APP_PASSWORD` (16 znaků, heslo aplikace Google). Znovu nasaďte a otevřete Odeslané výkazy → Ověřit SMTP. Kontrola neodesílá zprávu. Záznam o odeslání se uloží před předáním obsahu. Nejasný výsledek zkontrolujte ve složce Odeslané. Samostatné soubory HTML jsou ukázkové a nepřipojují se k SMTP.
 
+## Úkolníček a Týmový chat
+
+Každý aktivní účet může ve výchozím nastavení zadávat osobní úkoly a psát kolegům. Správce může obě funkce jednotlivě vypnout v Účtech a oprávněních. Osobní úkol a jeho historii vidí pouze zadavatel a řešitel, stav mění řešitel. Obsah chatu je přes portál dostupný jen účastníkům. Zprávy se obnovují při otevřené konverzaci. Konverzace i úkoly se ukládají do databáze kliniky. Nepoužívejte je pro údaje o pacientech nebo hesla.
+
 ## Docházka a sklad
+
+Gmail posílá jedinou přílohu PDF, kterou server sestavuje z ověřených řádků výkazu. CSV zůstává k samostatnému stažení.
 
 Nové měsíční výkazy používají půlhodinové intervaly. Oběd mezi 12 a 13 hodinou se do pracovní doby započte jednou v rozsahu směny. Dříve odeslané výkazy ponechávají původní hodnoty. Podrobný postup pro Gmail najdete v portálu v části Odeslané výkazy nebo na cestě `/navod-gmail.pdf`.
 

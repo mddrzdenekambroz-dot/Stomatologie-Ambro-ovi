@@ -12,6 +12,7 @@ import access
 import economic_access
 import posta
 import prices
+import collaboration
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
@@ -231,6 +232,23 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path in ('/api/chat','/api/assignments','/api/inbox'):
+            feature=path[5:]
+            if post:
+                require(feature!='inbox',405)
+                self.limit('team:'+str(uid),240)
+                fields=data
+            else:
+                parts=parse_qs(urlsplit(self.path).query,keep_blank_values=True,max_num_fields=4)
+                require(all(len(values)==1 and re.fullmatch('[1-9][0-9]{0,15}',values[0])
+                            for values in parts.values()),400,'Neplatný výběr.')
+                fields={key:int(value[0]) for key,value in parts.items()}
+            try:
+                result=collaboration.handle(app.data,auth,uid,feature,fields,post)
+            except collaboration.Rejected as exc:
+                raise RequestError(exc.status,str(exc)) from None
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            return self.reply(result)
         if post and path=='/api/price':
             require(admin)
             require(set(data)=={'shop','url','ean'} and all(isinstance(v,str) for v in data.values()),400,'Zkontrolujte adresu a kód výrobku.')

@@ -15,6 +15,8 @@ import smtplib
 import sqlite3
 import ssl
 import threading
+import unicodedata
+import attendance_pdf
 from datetime import date
 from shared_shifts import holidays
 from email.message import EmailMessage
@@ -145,6 +147,10 @@ def _verify_hours(table, body, year, month):
     ], 'Nesouhlasí odpracovaná doba v příloze a zprávě. Obnovte stránku a zkontrolujte výkaz.')
 
 
+def _table(payload):
+    return list(csv.reader(io.StringIO(payload['csv'].lstrip('\ufeff')), delimiter=';', strict=True))
+
+
 def validate(payload, person):
     check(isinstance(payload, dict) and set(payload) == {'name','month','csv','body','reportId'})
     check(all(isinstance(v, str) for v in payload.values()))
@@ -158,7 +164,7 @@ def validate(payload, person):
         text = payload[k]
         check(text.strip() and len(text) <= limit and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', text))
         text.encode('utf-8')
-    table = list(csv.reader(io.StringIO(payload['csv'].lstrip('\ufeff')), delimiter=';', strict=True))
+    table = _table(payload)
     year, month = payload['month'].split('-')
     period = month + '/' + year
     count = calendar.monthrange(int(year), int(month))[1]
@@ -305,10 +311,17 @@ def message(cfg, p):
     msg['Date'] = formatdate(localtime=True)
     msg['Message-ID'] = make_msgid(domain=cfg['sender'].split('@')[-1])
     msg.set_content(p['body'], charset='utf-8', cte='base64')
-    data = ('\ufeff' + p['csv'].lstrip('\ufeff')).encode('utf-8')
-    msg.add_attachment(data, maintype='text', subtype='csv',
-                       filename='Dochazka-' + p['month'] + '.csv',
-                       params={'charset':'utf-8'})
+    # Build locally from the verified rows. The caller cannot supply a PDF or file path.
+    name = re.sub(r'[\u0300-\u036f]', '', unicodedata.normalize('NFD', p['name']))
+    slug = re.sub('[^a-zA-Z0-9]+', '-', name).strip('-')[:64] or 'zamestnanec'
+    try:
+        pdf = attendance_pdf.render(p, _table(p))
+        if not (pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')):
+            raise ValueError('PDF')
+    except Exception as exc:
+        raise Problem('Výkaz se nepodařilo převést do PDF. Zpráva nebyla odeslána. Kontaktujte správce.', 500) from exc
+    msg.add_attachment(pdf, maintype='application', subtype='pdf',
+                       filename=f"Dochazka-{p['month']}-{slug}.pdf")
     return msg
 
 

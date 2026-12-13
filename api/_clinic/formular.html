@@ -481,7 +481,7 @@ const report=(()=>{
   }
   const bytes=new TextEncoder()
   function base64(s){
-    const data=bytes.encode(s)
+    const data=s instanceof Uint8Array?s:bytes.encode(s)
     let binary=''
     for(let i=0;i<data.length;i+=4096)binary+=String.fromCharCode(...data.subarray(i,i+4096))
     return btoa(binary)
@@ -497,16 +497,19 @@ const report=(()=>{
     parts.push(buf)
     return parts.map(part=>'=?UTF-8?B?'+base64(part)+'?=').join(crlf+' ')
   }
-  function draft({subject,filename,body,csv,reportId}){
+  const pdfName=(month,name)=>'Dochazka-'+month+'-'+(slug(name)||'zamestnanec')+'.pdf'
+  function draft({subject,month,name,body,reportId},pdf){
+    if(!(pdf instanceof Uint8Array)||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw Error('Chybí příloha PDF.')
+    const filename=pdfName(month,name)
     const boundary='=_ambroz_'+slug(reportId).slice(0,40)
     return [
       'X-Unsent: 1','To: '+to,'Cc: '+cc,'Subject: '+header(subject),
       'Date: '+new Date().toUTCString().replace(/GMT$/,'+0000'),
       'MIME-Version: 1','Content-Type: multipart/mixed; boundary="'+boundary+'"','',
       '--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(body),
-      '--'+boundary,'Content-Type: text/csv; charset=UTF-8; name="'+filename+'.csv"',
-      'Content-Disposition: attachment; filename="'+filename+'.csv"','Content-Transfer-Encoding: base64','',
-      wrap(csv),'--'+boundary+'--',''
+      '--'+boundary,'Content-Type: application/pdf; name="'+filename+'"',
+      'Content-Disposition: attachment; filename="'+filename+'"','Content-Transfer-Encoding: base64','',
+      wrap(pdf),'--'+boundary+'--',''
     ].join(crlf)
   }
   // Day numbers in compact mail refer to the month in the subject.
@@ -605,9 +608,9 @@ const report=(()=>{
         ...Array.from(shortGroups,([brief,dates])=>groupDays(dates)+' '+brief)
       ].join(crlf))
     }
-    return {name,month,reportId,to,cc,subject,filename,body,csv,mailto,eml:draft({subject,filename,body,csv,reportId})}
+    return {name,month,reportId,to,cc,subject,filename,body,csv,mailto}
   }
-  return {make,to,cc}
+  return {make,to,cc,draft,pdfName}
 })();
 
 
@@ -772,7 +775,7 @@ function finish(){
  $('previousRules').hidden=!archive&&!oldWeek&&(!book.legacyDraft||!!book.sent)
  $('correctMonth').hidden=!archive
  $('previousText').textContent=archive?'Původní odeslaný výkaz je jen ke čtení. '+(book.creditLunch?'Oběd byl započten zvlášť.':'Oběd byl odečten.'):(book.legacyDraft?'Zkontrolujte starší zápisy a plán podle nových pravidel včetně oběda. Časy mimo půlhodiny opravte ručně. ':'')+(oldWeek?'Původní plán obsahuje čtvrthodiny. V Možnostech upravte plán týdne, aby se přenášel do dalších měsíců.':'')
- $('sendNote').textContent=book.sent?'Oba příjemce přijal poštovní server · '+book.sent+' · '+book.id:LOCAL_SEND?'Po kontrole odešle server kliniky celý výkaz včetně CSV na obě adresy.':'V osobní verzi potvrdíte odeslání v poštovní aplikaci. Lze také stáhnout koncept s přílohou CSV.'
+ $('sendNote').textContent=book.sent?'Poštovní server přijal zprávu pro oba příjemce · '+book.sent+' · '+book.id:LOCAL_SEND?'Po potvrzení odešle server výkaz s přílohou PDF na obě adresy.':'Stáhněte si koncept e-mailu s přílohou PDF a potvrďte odeslání v poštovní aplikaci.'
 }
 function draw(){
  const visible=cal.filter(d=>!d.weekend||$('weekends').checked||!valueAt(d).blank)
@@ -1068,19 +1071,53 @@ function review(){
  const obj=report.make(formData()),s=summary
  const missing=cal.filter(d=>!d.weekend&&!d.holiday&&engine.calc(rows[d.date]).blank).length
  const future=cal.filter(d=>d.date>engine.today()&&engine.calc(rows[d.date]).worked>0).length
- const cta=LOCAL_SEND?'<button id="sendNow" type="button" class="primary">Odeslat na obě adresy</button>':obj.mailto.length<=1900?`<a class="action primary" id="email" href="${esc(obj.mailto)}">Otevřít e-mail k odeslání</a>`:'<button type="button" id="mainEML" class="primary">Stáhnout e-mail s CSV</button>'
+ const draftButton=`<button type="button" id="draft" class="${LOCAL_SEND?'':'primary'}">Stáhnout e-mail s PDF</button>`
+ const cta=LOCAL_SEND?'<button id="sendNow" type="button" class="primary">Odeslat na obě adresy</button>':draftButton
+ const manual=obj.mailto.length<=1900?`<a class="action" id="email" href="${esc(obj.mailto)}">Otevřít e-mail bez přílohy</a>`:''
+ const note=LOCAL_SEND?(book.sent?'Tuto verzi už přijal poštovní server.':'Po potvrzení odešle server zprávu s přílohou PDF účetní a kopii majiteli.'):'Stažený koncept EML obsahuje celý výkaz v textu i v příloze PDF. Otevřete jej v poštovní aplikaci, zkontrolujte obě adresy a potvrďte odeslání.'
  dialog('Kontrola před odesláním',`<div class="stack review" style="margin-top:14px">
   <div><b>${esc(obj.name)} · ${monthName(month)}</b><p>Celkem započteno ${dec(s.credited)} h · práce ${dec(s.worked)} h (z toho oběd ${dec(s.lunchCredit)} h) · práce ve svátek ${dec(s.holiday)} h · vykázaný přesčas ${dec(s.ot)} h</p></div>
   <div class="recip"><b>Komu</b> ${report.to}<br><b>Kopie</b> ${report.cc}<br><b>ID</b> ${esc(book.id)}</div>
   ${missing||future||s.unplanned?`<div class="note">${missing?'Pracovních dnů bez zápisu · '+missing+'. ':''}${future?'Dny s budoucí směnou · '+future+'. ':''}${s.unplanned?'Pracovních dnů bez plánu · '+s.unplanned+'. ':''}Ověřte úplnost výkazu.</div>`:''}
   <details><summary>Celý text výkazu</summary><textarea readonly aria-label="Plný text" id="fullMsg">${esc(obj.body)}</textarea></details>
-  <p id="deliveryResult" role="status" class="note">${LOCAL_SEND?(book.sent?'Tuto verzi už přijal poštovní server.':'Po potvrzení odešle server kliniky zprávu s přílohou CSV.'):obj.mailto.length<=1900?'Otevře se vaše poštovní aplikace se souhrnem a časy v textu. Zkontrolujte obě adresy a potvrďte odeslání. Pro přílohu CSV použijte koncept EML.':'Výkaz je příliš dlouhý pro běžný e-mailový odkaz. Otevřete stažený koncept EML v poštovní aplikaci a potvrďte odeslání.'}</p>
+  <p id="deliveryResult" role="status" class="note">${note}</p>
   <div class="row" id="emailActions"><button type="button" id="back">Upravit</button>${cta}</div>
-  <details><summary>Další možnosti odeslání</summary><p class="hint" style="padding:0">Koncept EML obsahuje plný výkaz a CSV. Pokud jej vaše poštovní aplikace otevře jen pro čtení, zkopírujte výkaz do nové zprávy a připojte CSV ručně.</p><div class="row"><button id="draft">Koncept EML</button><button id="getCSV">CSV</button><button id="clip">Kopírovat výkaz</button></div></details>
+  <details><summary>Další možnosti odeslání a stažení</summary>
+   <p class="hint" style="padding:0">${LOCAL_SEND?'Ručně odeslaný e-mail se do přehledu v portálu nezapíše. ':''}Pokud se koncept otevře jen pro čtení, stáhněte PDF a připojte ho ručně k nové zprávě. ${manual?'Odkaz na e-mail předvyplní adresy a souhrn, přílohu musíte přidat sami.':''}</p>
+   <div class="row">${LOCAL_SEND?draftButton:''}<button type="button" id="getPDF">Stáhnout PDF</button>${manual}</div>
+   <div class="row"><button type="button" id="clip">Kopírovat výkaz</button><button type="button" id="getCSV">Stáhnout CSV zvlášť</button></div>
+  </details>
+  <p id="manualResult" role="status" hidden></p>
  </div>`)
  $('back').onclick=close
- $('draft').onclick=()=>download(obj.filename+'.eml',obj.eml,'message/rfc822')
- if($('mainEML'))$('mainEML').onclick=$('draft').onclick
+ function pdfAttachment(){
+  paper()
+  try{return sheetPDF().file}
+  finally{$('paper').replaceChildren()}
+ }
+ function feedback(message){
+  $('manualResult').hidden=false
+  $('manualResult').textContent=message
+ }
+ $('draft').onclick=async e=>{
+  const button=e.currentTarget
+  if(sending||button.disabled)return
+  button.disabled=true
+  try{
+   const pdf=new Uint8Array(await pdfAttachment().arrayBuffer())
+   if(!button.isConnected||!$('modal').open)return
+   download(obj.filename+'.eml',report.draft(obj,pdf),'message/rfc822')
+   feedback('Otevřete stažený koncept s PDF a odešlete jej v poštovní aplikaci.')
+  }catch{
+   if(button.isConnected&&$('modal').open)feedback('Koncept se nepodařilo vytvořit. Zkuste stáhnout PDF a připojit ho k e-mailu ručně.')
+  }finally{if(!sending)button.disabled=false}
+ }
+ $('getPDF').onclick=()=>{
+  try{
+   download(report.pdfName(obj.month,obj.name),pdfAttachment(),'application/pdf')
+   feedback('Stažené PDF připojte ke zprávě v poštovní aplikaci.')
+  }catch{feedback('PDF se nepodařilo vytvořit. Vraťte se k výkazu a použijte Tisk / PDF.')}
+ }
  $('getCSV').onclick=()=>download(obj.filename+'.csv',obj.csv,'text/csv;charset=utf-8')
  $('clip').onclick=async()=>{
   try{await navigator.clipboard.writeText(obj.body);toast('Výkaz je ve schránce.')}
@@ -1102,7 +1139,7 @@ function review(){
       book.rules=engine.rules;book.creditLunch=true
       book.sent=new Date().toLocaleString('cs-CZ',{timeZone:'Europe/Prague'})
       if(portal)dirty=true;finishMonth();saveState();finish()
-      target.textContent='Poštovní server přijal zprávu pro účetní i kopii pro majitele. To ještě nezaručuje doručení do schránek. ID '+book.id
+      target.textContent='Poštovní server přijal zprávu s přílohou PDF pro účetní i kopii pro majitele. To ještě nezaručuje doručení do schránek. ID '+book.id
       $('back').textContent='Zavřít'
      }else target.textContent=reply.error||'Přijetí zprávy není potvrzené. Ověřte stav u správce.'
     }catch{target.textContent='Přijetí zprávy není potvrzené. Před dalším odesláním ověřte stav u správce.'}
@@ -1400,7 +1437,7 @@ $('print').onclick=()=>{
 if(portal){
  const brand=document.querySelector('header .brand')
  const link=document.createElement('a')
- link.href='/';link.textContent='← Portál';link.style.cssText='font-size:12px;margin-left:4px'
+ link.href='/';link.textContent='← Zpět na portál';link.style.cssText='font-size:12px;margin-left:4px;white-space:nowrap;letter-spacing:normal;padding:10px 0'
  brand.append(link)
  const id=profileSeed.id
  let exiting=false
