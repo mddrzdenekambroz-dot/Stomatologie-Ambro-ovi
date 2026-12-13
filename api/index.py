@@ -1,6 +1,6 @@
 """Vercel pilot. No clinic server keys, SMTP, live orders or accounting records."""
 from pathlib import Path
-import os, re, sys, threading
+import os, re, sys, threading, hmac, time, secrets
 from collections import defaultdict,deque
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -15,6 +15,30 @@ recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/vedeni','/dochazka.html'))
+
+def verify_storage(snapshot, digest, supplied):
+    """Pre-activation check, restricted to a separate private, non-account object."""
+    window=int(time.time()//300)
+    if snapshot.exists or not re.fullmatch('[a-f0-9]{64}',supplied):return False
+    valid=any(hmac.compare_digest(supplied,hmac.digest(bytes.fromhex(digest),
+           ('check-storage-v1/'+str(i)).encode(),'sha256').hex()) for i in (window-1,window,window+1))
+    if not valid:return False
+    blob=snapshot._blob
+    path='portal-v1/write-check.bin'
+    prev=blob.read(path)
+    tag=prev[0] if prev else None
+    for i in range(2):
+        nonce=secrets.token_bytes(12)
+        payload=nonce+snapshot._cipher.encrypt(nonce,secrets.token_bytes(32),b'write-check')
+        blob.write(path,payload,tag)
+        current=blob.read(path)
+        if not current or current[1]!=payload:raise Unavailable()
+        if i==0:old=current[0]
+        tag=current[0]
+    try:blob.write(path,secrets.token_bytes(48),old)
+    except Conflict:return True
+    raise Unavailable()
+
 class LunchSettings:
     def __init__(self,store):self.store=store
     def handle(self,user,token,data):
@@ -72,6 +96,10 @@ class handler(portal.ClinicHandler):
             if ip and re.fullmatch(r'[a-fA-F0-9.:]{1,45}',ip):
                 self.client_address=(ip,0)
             with State() as snapshot:
+                if self.command=='POST' and self.route=='/api/state':
+                    if verify_storage(snapshot,app.setup_hash,self.headers.get('X-Storage-Check','')):
+                        return self.reply({'verified':True})
+                    return self.reply({'error':'Kontrola není dostupná.'},403)
                 self.snapshot=snapshot
                 app.auth=portal.Auth(snapshot.folder/'ucty.db')
                 app.data=portal.Stored(snapshot.folder/'klinika.db')
