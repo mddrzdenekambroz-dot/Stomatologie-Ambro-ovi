@@ -4,7 +4,7 @@ The caller handles session permissions, revision checks and the database transac
 Never return a manager record or take one from the client.
 """
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import re
 import secrets
@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 _FIELDS = {
-    'stock': {'qty', 'min', 'order'},
+    'stock': {'qty', 'min', 'order', 'ean'},
     'devices': {'next'},
     'tasks': {'done', 'due'},
     'project': {'done', 'due'},
@@ -83,6 +83,72 @@ def _safe_date(value, task=False):
 def _count(value, key):
     limit = 499999 if key == 'min' else 999999
     return value if type(value) is int and 0 <= value <= limit else None
+
+
+def valid_ean(code):
+    """Keep leading zeroes. GS1 check digit has weight 1 at the right edge."""
+    return (type(code) is str and len(code) in (8, 13) and code.isascii() and code.isdigit()
+            and len(set(code)) > 1
+            and sum(int(c) * (1 if n % 2 == 0 else 3)
+                    for n, c in enumerate(reversed(code))) % 10 == 0)
+
+
+def _validate_ean(code, taken):
+    if code == '':
+        return
+    if not valid_ean(code):
+        raise ValueError('Použijte platný kód EAN-8 nebo EAN-13 včetně kontrolní číslice.')
+    if code in taken:
+        raise ValueError('Tento kód EAN už používá jiná skladová položka.')
+
+
+def _movement(item, action):
+    amount = _count(action['amount'], 'qty')
+    if action['movement'] not in ('in', 'out') or not amount:
+        raise ValueError('Vyberte příjem nebo výdej a zadejte kladný celý počet jednotek.')
+    qty = _count(item.get('qty'), 'qty')
+    if qty is None:
+        raise ValueError('Nejprve doplňte platný počet jednotek skladem.')
+    if action['movement'] == 'out':
+        if amount > qty:
+            raise ValueError('Nelze vydat více jednotek, než je skladem.')
+        return dict(qty=qty - amount)
+    if qty + amount > 999999:
+        raise ValueError('Zásoba by překročila limit 999 999 jednotek.')
+    pending = _count(item.get('order', 0), 'order')
+    if pending is None:
+        raise ValueError('Nejprve zkontrolujte počet objednaných jednotek.')
+    return dict(qty=qty + amount, order=max(0, pending - amount))
+
+
+def _history(before, after, actor):
+    history = before.get('movements')
+    history = history[:20] if type(history) is list else []
+    old = _count(before.get('qty'), 'qty')
+    new = _count(after.get('qty'), 'qty')
+    if old is not None and new is not None and old != new:
+        now = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
+        history.insert(0, dict(at=now, actor=actor, delta=new-old, qty=new))
+    return history[:20]
+
+
+def prepare_stock(current, payload, actor):
+    """Validate the manager save and preserve server-side history across dashboard saves."""
+    rows = _table(payload, 'stock') or []
+    taken = set()
+    for row in rows:
+        if type(row) is dict and 'ean' in row:
+            code = row['ean']
+            _validate_ean(code, taken)
+            if code:
+                taken.add(code)
+    previous = _index(_table(current, 'stock') or [], 'stock')
+    for key, row in _index(rows, 'stock').items():
+        history = _history(previous.get(key, {}), row, actor)
+        if history:
+            row['movements'] = history
+        else:
+            row.pop('movements', None)
 
 
 def _table(db, mod):
@@ -157,6 +223,8 @@ def read(db, mod, edit):
             item = dict(name=title, unit=_label(row.get('unit'), 'ks', 8),
                         qty=_count(row.get('qty'), 'qty'), min=_count(row.get('min'), 'min'),
                         order=_count(row.get('order'), 'order'))
+            if valid_ean(row.get('ean')):
+                item['ean'] = row['ean']
         elif mod == 'devices':
             item = dict(name=_label(row.get('name'), 'Přístroj'),
                         room=_label(row.get('room'), 'Bez umístění'),
@@ -175,7 +243,7 @@ def read(db, mod, edit):
     return dict(items=items, today=_today(), templates=templates)
 
 
-def change(db, mod, action):
+def change(db, mod, action, *, actor=None):
     """Apply one validated operation in place. Validate the entire input before writing."""
     rows = _table(db, mod)
     if rows is None:
@@ -192,7 +260,8 @@ def change(db, mod, action):
                          project=mod == 'project', person='', done=False, budget=0, cost=0))
         return
     fields = set(action) - {'id'}
-    if not fields or not fields <= _FIELDS[mod]:
+    is_movement = mod == 'stock' and fields == {'movement', 'amount'}
+    if not fields or (not is_movement and not fields <= _FIELDS[mod]):
         raise ValueError('Některá pole nelze v této části upravovat.')
     key = action.get('id')
     if type(key) is not str or not re.fullmatch('[a-f0-9]{32}', key):
@@ -200,16 +269,20 @@ def change(db, mod, action):
     item = _index(rows, mod).get(key)
     if item is None:
         raise ValueError('Položka není k dispozici. Obnovte přehled.')
-    updates = {k: action[k] for k in fields}
+    updates = _movement(item, action) if is_movement else {k: action[k] for k in fields}
     if mod == 'stock':
         for k, value in updates.items():
-            if _count(value, k) is None:
+            if k == 'ean':
+                _validate_ean(value, (r.get('ean') for r in rows if type(r) is dict and r is not item))
+            elif _count(value, k) is None:
                 raise ValueError('Počty zadávejte v celých jednotkách od 0 do 999 999. Minimum je nejvýše 499 999.')
         if 'order' in updates:
             if not updates['order']:
                 updates['ordered'] = ''
             elif not item.get('order') or not _safe_date(item.get('ordered')):
                 updates['ordered'] = _today()
+        if actor is not None and 'qty' in updates and updates['qty'] != item.get('qty'):
+            updates['movements'] = _history(item, updates, actor)
     elif mod == 'devices':
         if not _safe_date(updates['next']):
             raise ValueError('Zadejte platné datum od roku 1900 do roku 2199.')

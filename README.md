@@ -16,6 +16,12 @@ Každý účet může v nabídce Zabezpečení nastavit druhý faktor TOTP a zí
 
 Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pouze v prostředí Vercelu citlivé proměnné `ATTENDANCE_FROM` (účet Gmail), `ATTENDANCE_TO` (účetní), `ATTENDANCE_CC` (kopie) a `GMAIL_APP_PASSWORD` (16 znaků, heslo aplikace Google). Znovu nasaďte a otevřete Odeslané výkazy → Ověřit SMTP. Kontrola neodesílá zprávu. Záznam o odeslání se uloží před předáním obsahu. Nejasný výsledek zkontrolujte ve složce Odeslané. Samostatné soubory HTML jsou ukázkové a nepřipojují se k SMTP.
 
+## Docházka a sklad
+
+Nové měsíční výkazy používají půlhodinové intervaly. Oběd mezi 12 a 13 hodinou se do pracovní doby započte jednou v rozsahu směny. Dříve odeslané výkazy ponechávají původní hodnoty. Podrobný postup pro Gmail najdete v portálu v části Odeslané výkazy nebo na cestě `/navod-gmail.pdf`.
+
+Čtečka a ruční vstup přijímají EAN-8 a EAN-13. Kamera potřebuje HTTPS, souhlas uživatele a podporu BarcodeDetector v prohlížeči. Snímky zůstávají na zařízení. Skladníci vidí zásobu a kódy, k úpravám je nutné právo spravovat sklad. Ceny a tlačítka pro nákup jsou dostupné pouze správci. Nabídky se načítají z konkrétních veřejných stránek čtyř dodavatelů bez přihlášení. Automatická kontrola běží při otevření skladu po 24 hodinách a vyžaduje uložený odkaz na produkt. U neveřejných cen použijte ruční zadání. Návrh nákupu je CSV k ruční kontrole. Portál žádné zboží neobjednává.
+
 ## Omezení pilotu
 
 Používejte pouze testovací údaje. Souběžné změny mají ochranu proti přepsání. Při konfliktu obnovte stránku a změnu zopakujte. Ukládá se jediná šifrovaná kopie stavu, nejvýše 32 MiB před kompresí. Pro skutečný provoz zajistěte databázi, zálohování a posouzení zabezpečení a ochrany osobních údajů. Ekonomika obsahuje ukázkový model. Po konfiguraci SMTP se výkazy z účtů odesílají na skutečné adresy. Automatické objednávky jídel a upozornění v této verzi neběží.

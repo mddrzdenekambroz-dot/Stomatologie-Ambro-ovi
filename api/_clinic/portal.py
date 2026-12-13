@@ -11,6 +11,7 @@ from auth import Auth,FieldError,RateLimited,FactorRequested,MODULES as SECTIONS
 import access
 import economic_access
 import posta
+import prices
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
@@ -74,7 +75,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
         if getattr(self.server,'online',False):
             self.send_header('Strict-Transport-Security','max-age=31536000')
         self.send_header('X-Robots-Tag','noindex, nofollow')
-        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+        camera='(self)' if mime.startswith('text/html') and urlsplit(self.path).path in ('/','/index.html','/vedeni') else '()'
+        self.send_header('Permissions-Policy',f'camera={camera}, microphone=(), geolocation=(), payment=(), usb=()')
         frame="'self' https://chatgpt.com https://*.chatgpt.com" if self.server.preview else "'none'"
         scripts="'nonce-"+self.page_nonce+"'" if hasattr(self,'page_nonce') else "'none'"
         self.send_header('Content-Security-Policy',"default-src 'none'; script-src "+scripts+"; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors "+frame+"; object-src 'none'; form-action 'self'")
@@ -197,6 +199,10 @@ class ClinicHandler(BaseHTTPRequestHandler):
             if path in static:return self.reply((root/path[1:]).read_bytes(),mime=static[path])
             if path in ('/','/index.html','/registrace'):return self.page((root/'portal.html').read_bytes())
             if path=='/logo.png':return self.reply((root/'logo.png').read_bytes(),mime='image/png')
+            if path=='/navod-gmail.pdf':
+                doc=root/'navod-gmail.pdf'
+                require(doc.is_file(),404,'Návod není dostupný.')
+                return self.reply(doc.read_bytes(),mime='application/pdf')
             if path=='/api/state':
                 ready=auth.ready()
                 return self.reply({'ready':ready,'online':getattr(app,'online',False),'registration':auth.registration(),'codeNeeded':not ready and not app.preview,'user':auth.user(token) if token else None,'mail':bool(app.cfg.get('smtp_host')),'package':(app.downloads/'Ambroz-portal-Windows.zip').is_file(),'transfer':app.preview})
@@ -225,6 +231,13 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if post and path=='/api/price':
+            require(admin)
+            require(set(data)=={'shop','url','ean'} and all(isinstance(v,str) for v in data.values()),400,'Zkontrolujte adresu a kód výrobku.')
+            self.limit('price:'+str(uid),60)
+            reply=prices.quote(data['shop'],data['url'],data['ean'])
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            return self.reply(reply)
         if post and path=='/api/security':
             self.limit('reauth:'+str(uid),12)
             result=self.guarded('account:'+str(uid),lambda:auth.security(uid,token,data))
@@ -340,7 +353,11 @@ class ClinicHandler(BaseHTTPRequestHandler):
                     require(isinstance(text,str),400,'Neplatná data oddílu.')
                     safe=Safe();safe.feed(text);safe.close()
                 version=access.persist(app.data,uid,data.get('revision'),db,snapshots)
-                return self.reply({'ok':True,'revision':version})
+                changes=[]
+                ops=db.get('ops')
+                if type(ops) is dict and type(ops.get('stock')) is list:
+                    changes=[(r['id'],r['movements'][0]) for r in ops['stock'] if type(r) is dict and type(r.get('id')) is str and type(r.get('movements')) is list and r['movements']]
+                return self.reply({'ok':True,'revision':version,'lastMovements':changes})
             if path=='/dochazka.html':
                 require(can('attendance') and can('submit'))
                 require(bool(app.cfg.get('smtp_host')),503,'Přímé odesílání není nastaveno.')

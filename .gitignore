@@ -5,6 +5,7 @@
 *.key
 *.zip
 *.pdf
+!/api/_clinic/navod-gmail.pdf
 *aktivace*
 __pycache__/
 *.pyc

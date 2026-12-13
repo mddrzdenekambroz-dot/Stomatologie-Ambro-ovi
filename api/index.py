@@ -14,9 +14,9 @@ from vercel_state import State, Conflict, Unavailable
 
 guard=threading.Lock()
 recent=defaultdict(deque)
-static=frozenset(('/', '/index.html','/registrace','/logo.png','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
+static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password',
-    '/api/security','/api/reports','/api/mailcheck',
+    '/api/security','/api/reports','/api/mailcheck','/api/price',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/vedeni','/dochazka.html'))
 
 def verify_storage(snapshot, digest, supplied):
@@ -90,7 +90,7 @@ class handler(portal.ClinicHandler):
     def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
         state=getattr(self,'snapshot',None)
         persist_limit=status==400 and getattr(self,'save_auth_limit',False)
-        if state and self.command=='POST' and (200<=status<300 or persist_limit) and not self.committed:
+        if state and self.command=='POST' and self.route!='/api/price' and (200<=status<300 or persist_limit) and not self.committed:
             try:
                 if state.exists or self.route=='/api/bootstrap':
                     state.commit(bootstrap=self.route=='/api/bootstrap')

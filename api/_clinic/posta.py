@@ -15,6 +15,8 @@ import smtplib
 import sqlite3
 import ssl
 import threading
+from datetime import date
+from shared_shifts import holidays
 from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import formatdate, make_msgid
@@ -46,6 +48,101 @@ def check(ok, message='Zkontrolujte vyplněné údaje výkazu.', status=400):
 def single_line(text, limit):
     return (isinstance(text, str) and 0 < len(text) <= limit and text.strip() and
             text.isprintable())
+
+
+HALF_HOUR = ('Obnovte stránku docházky a zkontrolujte výkaz. Časy i délky zadávejte '
+             'po 30 minutách. Oběd během směny se započítává automaticky.')
+
+
+def _minutes(text, *, clock=False, decimal=False):
+    """Canonical daily values from report.js, evaluated as integer minutes."""
+    fmt = (r'([0-9]{2}):(00|30)' if clock else r'([0-9]{1,2}),(00|50)' if decimal
+           else r'([0-9]{1,2}):(00|30)')
+    match = re.fullmatch(fmt, text)
+    check(match, HALF_HOUR)
+    n = 60 * int(match[1]) + (30 if match[2] != '00' else 0)
+    check(n < 1440 if clock else n <= 1440, HALF_HOUR)
+    return n
+
+
+def _hm(minutes):
+    return f'{minutes//60}:{minutes%60:02}'
+
+
+def _decimal(minutes):
+    return f'{minutes//60},' + ('50' if minutes % 60 else '00')
+
+
+def _verify_hours(table, body, year, month):
+    """Recompute payroll totals from the daily entries, including the lunch overlap once."""
+    check(table[0][5:21] == [
+        'Svátek', 'Stav', 'Od', 'Do', 'Od 2', 'Do 2', 'Oběd', 'Další pauza', 'Plán',
+        'Odpracováno včetně oběda', 'Odpracováno včetně oběda (h desetinně)',
+        'Práce ve svátek', 'Víkend', 'Nad plán (odhad přesčasu)', 'Vykázaný přesčas', 'Kontrola'
+    ], HALF_HOUR)
+    # Each total is keyed by the corresponding CSV column. All values are minutes.
+    totals = [0] * 28
+    weekdays = ('Pondělí','Úterý','Středa','Čtvrtek','Pátek','Sobota','Neděle')
+    absence = {'Svátek': 24, 'Dovolená': 25, 'Náhradní volno': 26, 'Nemoc': 27, 'Volno': 27, 'Jiné': 27}
+    for day, row in enumerate(table[1:-1], 1):
+        on = date(year, month, day)
+        name = holidays(year).get(on)
+        holiday = bool(name) and not (year < 2016 and name == 'Velký pátek')
+        check(row[4] == weekdays[on.weekday()] and bool(row[5]) == holiday,
+              'Nesouhlasí den v týdnu nebo svátek. Obnovte stránku docházky.')
+        plan = _minutes(row[13]) if row[13] else None
+        totals[13] += plan or 0
+        status = row[6]
+        if status != 'Práce':
+            check(status in (*absence, 'Bez zápisu') and not any(row[7:13]+row[14:20]+[row[23]])
+                  and row[21] == status, HALF_HOUR)
+            check(status != 'Svátek' or holiday, HALF_HOUR)
+            check(status not in ('Dovolená','Svátek') or row[22] or status == 'Svátek' and row[20] == 'Bez zápisu',
+                  'Doplňte hodiny dovolené nebo svátku.')
+            for col in range(24,28):
+                check(row[col] == (row[22] if col == absence.get(status) else ''), HALF_HOUR)
+            if row[22]:
+                check(status in absence, HALF_HOUR)
+                hours = _minutes(row[22], decimal=True)
+                totals[22] += hours
+                totals[absence[status]] += hours
+            continue
+        previous = gross = lunch = 0
+        spans = []
+        for col in (7,9):
+            start, end = row[col:col+2]
+            if col == 9 and not start and not end:
+                break
+            a, b = _minutes(start, clock=True), _minutes(end, clock=True)
+            check(previous <= a < b, 'Zkontrolujte pořadí časů ve směně.')
+            previous = b
+            gross += b - a
+            lunch += max(0, min(b, 780) - max(a, 720))
+            spans.append(start+'–'+end)
+        extra, overtime = _minutes(row[12]), _minutes(row[19])
+        worked = gross - extra
+        check(worked >= lunch and overtime <= worked, 'Zkontrolujte délku další pauzy a přesčasu.')
+        above = max(0, worked-plan) if plan is not None else 0
+        holiday_work, weekend_work = worked if holiday else 0, worked if on.weekday()>=5 else 0
+        check(row[11] == _hm(lunch) and row[14:19] == [
+            _hm(worked), _decimal(worked), _hm(holiday_work) if holiday else '',
+            _hm(weekend_work) if on.weekday()>=5 else '', _hm(above) if plan is not None else ''
+        ] and row[21] == ' / '.join(spans) + (' (svátek)' if holiday else '')
+              and row[22:28] == [_decimal(worked), _decimal(lunch), '', '', '', ''], HALF_HOUR)
+        for col, value in ((11,lunch),(12,extra),(14,worked),(15,worked),(16,holiday_work),
+                           (17,weekend_work),(18,above),(19,overtime),(22,worked),(23,lunch)):
+            totals[col] += value
+    bottom = table[-1]
+    for col in (11,12,13,14,15,16,17,18,19,22,23,24,25,26,27):
+        render = _decimal if col == 15 or col >= 22 else _hm
+        check(bottom[col] == render(totals[col]), 'Nesouhlasí měsíční součty. Obnovte stránku a zkontrolujte výkaz.')
+    start = len(table) + 5
+    check(body[start:start+4] == [
+        f'Odpracováno {bottom[15]} h · z toho ve svátek {_decimal(totals[16])} h a o víkendu {_decimal(totals[17])} h',
+        f'Oběd zahrnutý v odpracované době {bottom[23]} h · svátek bez práce {bottom[24]} h',
+        f'Dovolená {bottom[25]} h · náhradní volno {bottom[26]} h · jiné volno {bottom[27]} h',
+        f'Nad plán (odhad přesčasu) {_decimal(totals[18])} h · vykázaný přesčas {_decimal(totals[19])} h'
+    ], 'Nesouhlasí odpracovaná doba v příloze a zprávě. Obnovte stránku a zkontrolujte výkaz.')
 
 
 def validate(payload, person):
@@ -93,6 +190,7 @@ def validate(payload, person):
         else:
             check(first[6+count] == 'Započteno celkem '+row[22]+' h',
                   'Nesouhlasí součet hodin v příloze.')
+    _verify_hours(table, first, int(year), int(month))
     for row in table:
         for field in row:
             # Positive / negative numbers are permitted, spreadsheet formulas are not.

@@ -53,6 +53,7 @@ def persist(store,owner,revision,payload,views):
     with _transaction(store,True) as db:
         current,version=_load(db,owner)
         _verify(revision,version)
+        shared_ops.prepare_stock(current,payload,owner)
         if current!=payload:
             _put(db,owner,'manager',payload)
             version+=1
@@ -109,6 +110,7 @@ def edit_module(store,owner,actor,mod,revision,action):
         _verify(revision,version)
         if current is None:raise ValueError('Správce musí nejdřív otevřít Vedení kliniky.')
         if mod=='agenda':_agenda(current,action)
+        elif mod=='stock':shared_ops.change(current,mod,action,actor=actor)
         else:handler.change(current,mod,action)
         _put(db,owner,'manager',current)
         _put(db,owner,'revision',version+1)
