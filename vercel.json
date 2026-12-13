@@ -1,0 +1,34 @@
+{
+  "framework": null,
+  "regions": [
+    "fra1"
+  ],
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "api/_clinic/**",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ]
+}

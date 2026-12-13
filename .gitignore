@@ -1,0 +1,12 @@
+.env*
+.vercel/
+*.db*
+*.pem
+*.key
+*.zip
+*.pdf
+*aktivace*
+__pycache__/
+*.pyc
+soukrome/
+cloud-state/

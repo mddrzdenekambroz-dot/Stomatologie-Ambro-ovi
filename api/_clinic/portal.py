@@ -1,0 +1,391 @@
+"""Stomatologie Ambrožovi • Privátní portál kliniky, Python 3.11+."""
+from __future__ import annotations
+import sqlite3, ssl, threading, secrets, time, os, re, json, getpass, hmac, csv, hashlib
+from collections import defaultdict,deque
+from html.parser import HTMLParser
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from auth import Auth,FieldError,MODULES as SECTIONS
+import access
+import economic_access
+import posta
+from lunch import Lunch
+from lunch_provider import ProviderError
+from urllib.parse import parse_qs
+
+MODULES = set(SECTIONS)
+SEED = 'const profileSeed={"id":"custom","name":"","role":""};'
+FLAG = 'const LOCAL_SEND=false;'
+def js(obj):
+    return json.dumps(obj,ensure_ascii=True,separators=(',',':'),allow_nan=False).replace('<',r'\u003c').replace('>',r'\u003e').replace('&',r'\u0026')
+
+class Safe(HTMLParser):
+    def handle_starttag(self,tag,attrs):
+        if tag not in {'div','table','thead','tbody','tr','th','td','p','span','b','br','strong','small','ul','li','h3','time'}: raise ValueError('Nepovolená značka v přehledu.')
+        if any(k!='class' or not re.fullmatch(r'[ A-Za-z0-9_-]{1,70}', v or '') for k,v in attrs): raise ValueError('Nepovolený atribut.')
+    def handle_endtag(self,tag):
+        self.handle_starttag(tag,[])
+    def handle_comment(self,text):
+        raise ValueError('Neplatný obsah.')
+    handle_decl=handle_comment
+    handle_pi=handle_comment
+
+class Stored:
+    def __init__(self,path):
+        self.path=path
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE IF NOT EXISTS state (owner INTEGER,kind TEXT,value TEXT,PRIMARY KEY(owner,kind))')
+    def get(self,uid,kind):
+        with sqlite3.connect(self.path) as con:
+            row=con.execute('SELECT value FROM state WHERE owner=? AND kind=?',(uid,kind)).fetchone()
+            return json.loads(row[0]) if row else None
+    def put(self,uid,**data):
+        with sqlite3.connect(self.path) as con:
+            for k,v in data.items(): con.execute('REPLACE INTO state VALUES(?,?,?)',(uid,k,js(v)))
+
+class RequestError(Exception):
+    def __init__(self,status,reason): self.status,self.reason=status,reason
+
+def require(test,status=403,text='K této části nemáte přístup.'):
+    if not test: raise RequestError(status,text)
+
+class ClinicHandler(BaseHTTPRequestHandler):
+    server_version='Klinika'
+    sys_version=''
+    def log_message(self,*a): pass
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(20)
+    def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
+        data=obj if isinstance(obj,bytes) else (obj if isinstance(obj,str) else js(obj)).encode()
+        self.send_response(status)
+        self.send_header('Cache-Control','private, no-store, max-age=0')
+        self.send_header('Content-Type',mime)
+        self.send_header('Content-Length',str(len(data)))
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','strict-origin')
+        self.send_header('X-Robots-Tag','noindex, nofollow')
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        frame="'self' https://chatgpt.com https://*.chatgpt.com" if self.server.preview else "'none'"
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors "+frame+"; object-src 'none'; form-action 'self'")
+        if cookie is not None:
+            # The private preview may be embedded in the owner's browser.
+            policy='SameSite=Lax'+('; Secure' if self.server.secure else '')
+            if self.server.preview:policy='SameSite=None; Secure; Partitioned'
+            self.send_header('Set-Cookie',f'ambroz_sid={cookie}; Path=/; HttpOnly; {policy}; Max-Age={28800 if cookie else 0}')
+        if filename:self.send_header('Content-Disposition','attachment; filename="'+filename+'"')
+        self.end_headers()
+        if self.command!='HEAD':self.wfile.write(data)
+    def page(self,source):
+        if self.server.preview:
+            if isinstance(source,str):source=source.encode()
+            proof=self.page_proof(self.token(),int(time.time()//3600))
+            tag=b'<meta name="clinic-proof" content="'+proof.encode()+b'">'
+            source=source.replace(b'<head>',b'<head>'+tag,1)
+        return self.reply(source,mime='text/html; charset=utf-8')
+    def page_proof(self,token,hour):
+        data=js(['clinic-preview-v1',self.server.origin,token,hour]).encode()
+        return hmac.digest(self.server.proof_key,data,'sha256').hex()
+    def same_origin(self,token):
+        app=self.server
+        if self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':return False
+        if len(self.headers.get_all('Origin',[]))>1:return False
+        origin=self.headers.get('Origin')
+        if origin==app.origin:return True
+        if not app.preview:
+            # The Windows server may be opened as localhost instead of 127.0.0.1.
+            host='localhost:'+str(app.server_port)
+            return (not app.secure and app.server_address[0]=='127.0.0.1' and
+                    origin=='http://'+host and self.headers.get('Host')==host)
+        # A local preview relay may omit Origin or replace it with its own address.
+        # Require a same-page secret tied to the browser session. No CORS, wildcards
+        # or trust in forwarded headers. A foreign Origin is always rejected.
+        if origin not in (None,f'http://127.0.0.1:{app.server_port}',f'http://localhost:{app.server_port}'):
+            return False
+        proof=self.headers.get('X-Clinic-Proof','')
+        if not re.fullmatch('[a-f0-9]{64}',proof):return False
+        hour=int(time.time()//3600)
+        return any(hmac.compare_digest(proof,self.page_proof(token,hour-i)) for i in range(9))
+    def token(self):
+        jar=SimpleCookie()
+        try:
+            jar.load(self.headers.get('Cookie',''))
+            return jar['ambroz_sid'].value
+        except Exception:return ''
+    def limit(self,key,cap=15):
+        app=self.server
+        with app.lock:
+            events=app.tries[key];now=time.monotonic()
+            while events and events[0]<now-300:events.popleft()
+            require(len(events)<cap,429,'Příliš mnoho pokusů. Počkejte pět minut a zkuste to znovu.')
+            events.append(now)
+    def dispatch(self,post):
+        app=self.server
+        root=app.root
+        auth=app.auth
+        path=urlsplit(self.path).path
+        token=self.token()
+        if post:
+            require(self.same_origin(token),403,'Nepodařilo se ověřit adresu portálu. Otevřete původní odkaz v nové kartě a zkuste to znovu.')
+            require(self.headers.get_content_type()=='application/json',415,'Očekáváme data JSON.')
+            length=int(self.headers.get('Content-Length','0'))
+            maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 16384
+            require(1<=length<=maximum,413,'Neplatná velikost dat.')
+            data=json.loads(self.rfile.read(length).decode(),parse_constant=lambda k:None)
+            require(type(data) is dict,400,'Neplatný obsah požadavku.')
+            if path in ('/api/bootstrap','/api/register'):
+                for key in ('name','role'):
+                    if type(data.get(key)) is str:data[key]=' '.join(data[key].split())
+            if path in ('/api/bootstrap','/api/register','/api/login','/api/password'):
+                self.limit('ip:'+self.client_address[0],80)
+                self.limit('user:'+str(data.get('username',''))[:64].lower()+path,15)
+            if path=='/api/bootstrap':
+                require(not auth.ready(),409,'První správce už existuje.')
+                code=str(data.get('code','')).strip().upper()
+                if getattr(app,'online',False):
+                    if not app.setup_hash or not secrets.compare_digest(hashlib.sha256(code.encode()).hexdigest(),app.setup_hash):
+                        return self.reply({'ok':False,'field':'code','error':'Ověřte kód ze souboru Ambroz-aktivace-spravce.txt.'},403)
+                elif not (app.preview or app.pin and secrets.compare_digest(code.encode(),app.pin.encode())):
+                    return self.reply({'ok':False,'field':'code','error':'Opište aktuální jednorázový kód z okna serveru kliniky. Po restartu se kód mění.'},403)
+                new,user=auth.register(data,bootstrap=True,start_session=True)
+                app.pin=None
+                if token:auth.logout(token)
+                return self.reply({'ok':True,'user':user},cookie=new)
+            if path=='/api/register':
+                auth.register(data)
+                return self.reply({'ok':True})
+            if path=='/api/login':
+                new,user=auth.login(data)
+                if token:auth.logout(token)
+                return self.reply({'ok':True,'user':user},cookie=new)
+            if path=='/api/logout':
+                if token:auth.logout(token)
+                return self.reply({'ok':True},cookie='')
+        if not post:
+            static={'/app.webmanifest':'application/manifest+json','/pwa.js':'application/javascript; charset=utf-8','/znak-192.png':'image/png','/znak-512.png':'image/png'}
+            if path in static:return self.reply((root/path[1:]).read_bytes(),mime=static[path])
+            if path in ('/','/index.html','/registrace'):return self.page((root/'portal.html').read_bytes())
+            if path=='/logo.png':return self.reply((root/'logo.png').read_bytes(),mime='image/png')
+            if path=='/api/state':
+                ready=auth.ready()
+                return self.reply({'ready':ready,'online':getattr(app,'online',False),'registration':auth.registration(),'codeNeeded':not ready and not app.preview,'user':auth.user(token) if token else None,'mail':bool(app.cfg.get('smtp_host')),'package':(app.downloads/'Ambroz-portal-Windows.zip').is_file(),'transfer':app.preview})
+        user=auth.user(token) if token else None
+        if not post and path=='/obedy/oauth':
+            result='expired'
+            if user and self.command=='GET':
+                try:
+                    query=parse_qs(urlsplit(self.path).query, max_num_fields=16)
+                    if 'error' in query:result='cancel'
+                    elif len(query.get('state',[]))==len(query.get('code',[]))==1:
+                        app.lunch.finish(user['id'],token,query['state'][0],query['code'][0])
+                        result='connected'
+                except (ValueError,TypeError):
+                    result='failed'
+            self.send_response(303)
+            self.send_header('Location','/?propojeni='+result+'#obedy')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Cache-Control','private, no-store')
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return
+        if not user and not post and path in ('/vedeni','/dochazka.html'):
+            return self.page((root/'portal.html').read_bytes())
+        require(user,401,'Přihlaste se prosím znovu.')
+        uid=user['id']
+        admin=user['admin']
+        can=lambda x: admin or x in user['permissions']
+        if path.startswith('/api/view/'):
+            mod=path.removeprefix('/api/view/')
+            require(mod in MODULES and can(mod))
+            edit=can('edit_'+mod)
+            owner=auth.owner_id()
+            if post:
+                require(edit)
+                require(type(data.get('uid')) is int and data['uid']==uid,403,'Přihlášený účet se změnil. Obnovte stránku.')
+                require(set(data)=={'revision','action','uid'},400,'Neplatná změna.')
+                with app.access_lock:
+                    require(auth.user(token)==user,403,'Přístup se změnil. Obnovte stránku.')
+                    ver=access.edit_module(app.data,owner,uid,mod,data['revision'],data['action'])
+                return self.reply({'ok':True,'revision':ver})
+            result=access.read(app.data,owner,mod,edit)
+            require(auth.user(token)==user)
+            return self.reply(result)
+        if post and path=='/api/economy':
+            require(admin)
+            action=data.get('action')
+            require(action=='unlock' or (action=='transfer' and app.preview))
+            bucket='economy:'+str(uid)
+            with app.economic_lock:
+                self.limit(bucket,5)
+                result=economic_access.verified(root,app.economic_key,data.get('pin'),action=='transfer')
+                require(result is not None,403,'Kód majitele není správný. Zadejte samostatný třímístný kód pro ekonomiku.')
+                require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                with app.lock:app.tries[bucket].clear()
+            if action=='transfer':
+                return self.reply(result,mime='application/octet-stream',filename='ekonomika.key')
+            return self.reply(result)
+        if path=='/api/lunch':
+            if post:
+                require(type(data.get('action')) is str and data.get('uid')==uid,403,'Přihlášený účet se změnil. Obnovte stránku.')
+                self.limit('lunch-'+str(uid),80)
+                if data.get('action')=='connect':self.limit('start-'+str(uid),6)
+                if data.get('action')=='testNotice':self.limit('trial-'+str(uid),4)
+            return self.reply(app.lunch.handle(user,token,data if post else None))
+        if not post:
+            if path=='/api/users':
+                require(admin)
+                return self.reply({'users':auth.users(),'registration':auth.registration(),
+                                   'initialized':access.initialized(app.data,uid),
+                                   'link':app.origin+'/registrace' if app.secure and not app.preview else None})
+            if path=='/api/history':
+                require(admin)
+                return self.reply({'changes':auth.history()})
+            if path=='/vedeni':
+                require(admin)
+                db,revision=access.manager(app.data,uid)
+                payload={'name':user['name'],'db':db,'revision':revision}
+                src=(root/'vedeni.html').read_text(encoding='utf-8')
+                return self.page(src.replace('/*CLINIC_STATE*/null',js(payload),1))
+            if path=='/dochazka.html':
+                require(can('attendance'))
+                person={'id':'ucet-'+str(uid),'name':user['name'],'role':user['role'],'portal':True,
+                        'canSend':can('submit'),'store':app.data.get(uid,'draft')}
+                src=(root/'formular.html').read_text(encoding='utf-8')
+                if not can('submit'):
+                    src=src.replace(posta.TO,'').replace(posta.COPY,'')
+                src=src.replace(FLAG,'const LOCAL_SEND=true;' if app.cfg.get('smtp_host') and can('submit') else FLAG,1)
+                return self.page(src.replace(SEED,'const profileSeed='+js(person)+';',1))
+            if path in ('/Ambroz-dochazka-formulare.zip','/Ambroz-dochazka-server.zip','/Ambroz-portal-Windows.zip'):
+                require(admin)
+                f=app.downloads/(path[1:] if path.endswith('formulare.zip') else 'Ambroz-portal-Windows.zip')
+                if app.downloads==root and not f.is_file():raise RequestError(404,'Použijte původní instalační balíček pro Windows.')
+                require(f.is_file(),404,'Tento balíček není součástí instalace.')
+                return self.reply(f.read_bytes(),mime='application/zip',filename=f.name)
+        else:
+            if path=='/api/password':
+                auth.password(uid,data.get('old'),data.get('password'))
+                return self.reply({'ok':True},cookie='')
+            if path in ('/api/users','/api/registration'):
+                require(admin)
+                with app.access_lock:
+                    require(auth.user(token)==user)
+                    if path=='/api/registration':auth.set_registration(uid,data.get('open'))
+                    else:auth.update(uid,data)
+                return self.reply({'ok':True})
+            if path=='/api/draft':
+                require(can('attendance'))
+                require(data.get('account')=='ucet-'+str(uid),403,'Přihlášený účet se změnil. Znovu otevřete svůj výkaz.')
+                doc=data.get('store')
+                require(type(doc) is dict and type(doc.get('months')) is dict and len(doc['months'])<=240,400,'Nesprávný formát výkazů nebo příliš mnoho měsíců.')
+                doc['name'],doc['role']=user['name'],user['role']
+                for m,book in doc['months'].items():
+                    require(re.fullmatch(r'20\d\d-(0[1-9]|1[0-2])',m) and type(book) is dict and type(book.get('rows')) is dict and len(book['rows'])<=31,400,'Neplatný výkaz.')
+                app.data.put(uid,draft=doc)
+                return self.reply({'ok':True})
+            if path=='/api/persist':
+                require(admin)
+                snapshots,db=data.get('views'),data.get('db')
+                require(type(db) is dict and type(snapshots) is dict and set(snapshots)<=MODULES,400,'Neplatné přehledy.')
+                for text in snapshots.values():
+                    require(isinstance(text,str),400,'Neplatná data oddílu.')
+                    safe=Safe();safe.feed(text);safe.close()
+                version=access.persist(app.data,uid,data.get('revision'),db,snapshots)
+                return self.reply({'ok':True,'revision':version})
+            if path=='/dochazka.html':
+                require(can('attendance') and can('submit'))
+                require(bool(app.cfg.get('smtp_host')),503,'Přímé odesílání není nastaveno.')
+                posta.validate(data,user)
+                posta.deliver(app,'ucet-'+str(uid),data)
+                return self.reply({'ok':True,'reportId':data['reportId']})
+        raise RequestError(404,'Stránka nebyla nalezena.')
+    def do_GET(self):
+        try:self.dispatch(self.command=='POST')
+        except access.Conflict as ex:
+            self.reply({'ok':False,'error':str(ex)},409)
+        except (RequestError,posta.Problem) as ex:
+            code=ex.status
+            self.reply({'ok':False,'error':str(ex) if isinstance(ex,posta.Problem) else ex.reason},code)
+        except (BrokenPipeError,ConnectionResetError):pass
+        except FieldError as ex:
+            self.reply({'ok':False,'field':ex.field,'error':str(ex)},400)
+        except ProviderError as ex:
+            self.reply({'ok':False,'error':str(ex)},400)
+        except (ValueError,TypeError,KeyError,AttributeError,RecursionError,csv.Error) as ex:
+            error=str(ex) if type(ex) is ValueError and not str(ex).startswith(('invalid','could not')) else 'Zkontrolujte zadané údaje.'
+            self.reply({'ok':False,'error':error},400)
+        except Exception as ex:
+            print('Chyba',type(ex).__name__,flush=True)
+            self.reply({'ok':False,'error':'Požadavek se nezdařil. Zkuste to znovu nebo kontaktujte správce.'},500)
+    do_POST=do_HEAD=do_GET
+
+class ClinicServer(ThreadingHTTPServer):
+    def serve_forever(self,poll_interval=0.5):
+        threading.Thread(target=self.lunch.run,daemon=True,name='obedy').start()
+        try:super().serve_forever(poll_interval)
+        finally:self.lunch.stop()
+    def server_close(self):
+        if hasattr(self,'lunch'):self.lunch.stop()
+        super().server_close()
+
+def serve(root,cfg,preview='',folder=None,downloads=None):
+    private=folder or root/'soukrome'
+    private.mkdir(mode=0o700,parents=True,exist_ok=True)
+    master=private/'odeslani.key'
+    if not master.exists():
+        with master.open('xb') as f:f.write(secrets.token_bytes(32))
+    bind=cfg['bind'];host=cfg.get('hostname') or bind
+    tls=bool(cfg.get('certificate'))
+    if preview:
+        if not re.fullmatch(r'https://[a-z0-9-]+\.chatgpt\.site',preview):raise ValueError('Neplatná adresa.')
+    elif not tls and not bind==host=='127.0.0.1':
+        raise ValueError('Pro přístup ze sítě nastavte HTTPS certifikát a klíč.')
+    if cfg.get('smtp_host'):
+        if not (cfg['security'] in ('ssl','starttls') and 0<int(cfg['smtp_port'])<65536 and cfg.get('login') and cfg.get('password') and re.fullmatch(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+',cfg['sender'])):
+            raise ValueError('Zkontrolujte konfiguraci SMTP.')
+    if tls:
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(root/cfg['certificate'],root/cfg['key'])
+    app=ClinicServer((bind,int(cfg.get('port',8765))),ClinicHandler)
+    if tls:app.socket=ctx.wrap_socket(app.socket,server_side=True)
+    app.cfg=cfg
+    app.root=root
+    app.downloads=downloads or root
+    app.database=private/'odeslani.db'
+    app.secret=master.read_bytes()
+    app.proof_key=secrets.token_bytes(32)
+    with sqlite3.connect(app.database) as con:
+        con.execute('CREATE TABLE IF NOT EXISTS reports(receipt TEXT PRIMARY KEY,stamp TEXT,employee TEXT,message_id TEXT,state TEXT,created TEXT)')
+        con.execute("DELETE FROM reports WHERE state='ok' AND created<datetime('now','-24 months')")
+    app.data=Stored(private/'klinika.db')
+    app.auth=Auth(private/'ucty.db')
+    app.secure=bool(tls or preview)
+    app.lock=threading.Lock()
+    app.access_lock=threading.Lock()
+    app.economic_key=private/'ekonomika.key'
+    app.economic_lock=threading.Lock()
+    app.tries=defaultdict(deque)
+    app.preview=bool(preview)
+    port='' if app.server_port==(443 if tls else 80) else f':{app.server_port}'
+    app.origin=preview or ('https://' if tls else 'http://')+host+port
+    app.pin=None if app.auth.ready() or preview else secrets.token_hex(6).upper()
+    app.lunch=Lunch(private,app)
+    return app
+
+def main():
+    root=Path(__file__).resolve().parent
+    cfg=json.loads((root/'nastaveni.json').read_text(encoding='utf-8-sig'))
+    if cfg.get('smtp_host'):cfg['password']=os.environ.get('AMBROZ_SMTP_PASSWORD') or getpass.getpass('Heslo SMTP: ')
+    with serve(root,cfg) as app:
+        print('Portál kliniky běží na',app.origin)
+        if app.pin:print('Jednorázový kód pro založení správce:',app.pin)
+        if not cfg.get('smtp_host'):print('SMTP není aktivní. K dispozici je odesílání v e-mailové aplikaci.')
+        print('Nezavírejte toto okno. Pro ukončení stiskněte Ctrl+C.')
+        app.serve_forever()
+
+if __name__=='__main__':
+    try:main()
+    except KeyboardInterrupt:pass
+    except (OSError,ValueError,KeyError,sqlite3.Error) as ex:raise SystemExit(f'Spuštění se nezdařilo. {ex}') from None
