@@ -151,6 +151,20 @@ dialog form{margin-top:16px}
 @media(min-width:511px) and (max-width:780px),(max-width:345px){.userField #copyEmail{position:static;margin-top:4px}}
 @media(max-width:510px){.entryFields{gap:11px}.access form{gap:14px;margin-top:16px}.access .logo{margin-bottom:20px}.access h1{font-size:23px}.access .primary{margin-top:0}}
 
+.securityPair code,.securityCodes code{background:#f5f0e8;color:#392d1e;padding:10px 12px;border-radius:8px;overflow-wrap:anywhere;user-select:all;display:block;font:600 14px/1.6 monospace;letter-spacing:.03em}
+.securityCodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(192px,1fr));gap:7px}
+.accountSecurity p,#securityHint,#otpHelp,.securityPair p{font-size:14px;line-height:1.55}
+.accountSecurity section{border-bottom:1px solid var(--line,#e6dfd3);padding-bottom:18px}
+#securityTip{margin:0 0 16px;gap:12px}
+#securityTip[hidden],#mailResult[hidden]{display:none}
+#mailInfo{overflow-wrap:anywhere}
+.mailGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:14px;margin-bottom:12px}
+.mailGrid b{display:block;color:#352d26;margin-top:3px}
+#mailMonth{width:auto;min-width:0;max-width:100%}
+.reportRow{padding:15px 0;border-top:1px solid #ede7df;overflow-wrap:anywhere;gap:10px}
+.reportRow .row,.reportOverview .between{flex-wrap:wrap}
+@media(max-width:640px){.bar .between{flex-wrap:wrap;gap:12px}.bar .row{gap:7px}.bar .row button{font-size:13px;padding:8px 10px}.bar .logo{width:160px}#securityTip{align-items:flex-start;flex-wrap:wrap}}
+
 @media(min-width:1000px){.tiles.adminTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #lunchError:not(:empty){margin-bottom:18px}
 .mealLayout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(325px,1fr);align-items:start;gap:21px;margin:18px 0 42px}
@@ -317,7 +331,7 @@ dialog form{margin-top:16px}
  .ac-bottom,.ac-heading{position:static}
 }
 </style></head>
-<body><div id="root"></div><dialog id="dlg" aria-labelledby="modalHeading"></dialog><div id="flash" role="status"></div><script>const icons={"smartphone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\" />\n  <path d=\"M12 18h.01\" />", "stethoscope": "<path d=\"M11 2v2\" />\n  <path d=\"M5 2v2\" />\n  <path d=\"M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1\" />\n  <path d=\"M8 15a6 6 0 0 0 12 0v-3\" />\n  <circle cx=\"20\" cy=\"10\" r=\"2\" />", "text": "<path d=\"M21 5H3\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M17 19H3\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "calendar-clock": "<path d=\"M16 2v3\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" />\n  <path d=\"M3 9h9.873\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />", "plus": "<path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />", "building-2": "<path d=\"M10 12h4\" />\n  <path d=\"M10 8h4\" />\n  <path d=\"M14 21v-3a2 2 0 0 0-4 0v3\" />\n  <path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\" />\n  <path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\" />", "list-checks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />", "user-round-plus": "<path d=\"M2 21a8 8 0 0 1 13.292-6\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M22 19h-6\" />", "calendar-check": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"m9 15 2 2 4-4\" />", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" />\n  <path d=\"M12 22V12\" />\n  <polyline points=\"3.29 7 12 12 20.71 7\" />\n  <path d=\"m7.5 4.27 9 5.15\" />", "repeat": "<path d=\"m17 2 4 4-4 4\" />\n  <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" />\n  <path d=\"m7 22-4-4 4-4\" />\n  <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />", "layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />", "external-link": "<path d=\"M15 3h6v6\" />\n  <path d=\"M10 14 21 3\" />\n  <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "search": "<path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />", "arrow-left": "<path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />", "download": "<path d=\"M12 15V3\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <path d=\"m7 10 5 5 5-5\" />", "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\" />", "x": "<path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />", "send": "<path d=\"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z\" />\n  <path d=\"M20.7 3.3 9.34 14.66\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n  <path d=\"M12 7v5l4 2\" />", "calendar-days": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 13h.01\" />\n  <path d=\"M12 13h.01\" />\n  <path d=\"M16 13h.01\" />\n  <path d=\"M8 17h.01\" />\n  <path d=\"M12 17h.01\" />\n  <path d=\"M16 17h.01\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" />\n  <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "user-round-cog": "<path d=\"m14.305 19.53.923-.382\" />\n  <path d=\"m15.228 16.852-.923-.383\" />\n  <path d=\"m16.852 15.228-.383-.923\" />\n  <path d=\"m16.852 20.772-.383.924\" />\n  <path d=\"m19.148 15.228.383-.923\" />\n  <path d=\"m19.53 21.696-.382-.924\" />\n  <path d=\"M2 21a8 8 0 0 1 10.434-7.62\" />\n  <path d=\"m20.772 16.852.924-.383\" />\n  <path d=\"m20.772 19.148.924.383\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <circle cx=\"18\" cy=\"18\" r=\"3\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />", "code": "<path d=\"m16 18 6-6-6-6\" />\n  <path d=\"m8 6-6 6 6 6\" />", "mail": "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" />\n  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n  <path d=\"m9 12 2 2 4-4\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "log-out": "<path d=\"m16 17 5-5-5-5\" />\n  <path d=\"M21 12H9\" />\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />", "arrow-up-right": "<path d=\"M7 7h10v10\" />\n  <path d=\"M7 17 17 7\" />", "pin": "<path d=\"M12 17v5\" />\n  <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "list": "<path d=\"M3 5h.01\" />\n  <path d=\"M3 12h.01\" />\n  <path d=\"M3 19h.01\" />\n  <path d=\"M8 5h13\" />\n  <path d=\"M8 12h13\" />\n  <path d=\"M8 19h13\" />", "bell-plus": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M15 8h6\" />\n  <path d=\"M18 5v6\" />\n  <path d=\"M20.002 14.464a9 9 0 0 0 .738.863A1 1 0 0 1 20 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 8.75-5.332\" />", "calendar-range": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <path d=\"M17 13h-6\" />\n  <path d=\"M13 17H7\" />\n  <path d=\"M7 13h.01\" />\n  <path d=\"M17 17h.01\" />", "calendar-off": "<path d=\"M16 2v3\" />\n  <path d=\"m2 2 20 20\" />\n  <path d=\"M21 9h-5.5\" />\n  <path d=\"M3 9h6\" />\n  <path d=\"M3.586 3.586A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.414-.586\" />\n  <path d=\"M8.656 3H19a2 2 0 0 1 2 2v10.344\" />", "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" />\n  <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "utensils": "<path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\" />\n  <path d=\"M7 2v20\" />\n  <path d=\"M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7\" />", "log-in": "<path d=\"m10 17 5-5-5-5\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" />\n  <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" />\n  <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" />\n  <circle cx=\"9\" cy=\"7\" r=\"4\" />", "group": "<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" />\n  <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" />\n  <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" />\n  <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" />\n  <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "arrow-right": "<path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" />\n  <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" />\n  <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" />\n  <path d=\"m2 2 20 20\" />", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" />\n  <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "pill": "<path d=\"m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7\" />\n  <path d=\"m8.5 8.5 7 7\" />"};
+<body><div id="root"></div><dialog id="dlg" aria-labelledby="modalHeading"></dialog><div id="flash" role="status"></div><script>const icons={"bell-plus": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M15 8h6\" />\n  <path d=\"M18 5v6\" />\n  <path d=\"M20.002 14.464a9 9 0 0 0 .738.863A1 1 0 0 1 20 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 8.75-5.332\" />", "user-round-plus": "<path d=\"M2 21a8 8 0 0 1 13.292-6\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M19 16v6\" />\n  <path d=\"M22 19h-6\" />", "plus": "<path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" />\n  <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" />\n  <path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" />", "search": "<path d=\"m21 21-4.34-4.34\" />\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />", "external-link": "<path d=\"M15 3h6v6\" />\n  <path d=\"M10 14 21 3\" />\n  <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />", "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" />\n  <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />", "stethoscope": "<path d=\"M11 2v2\" />\n  <path d=\"M5 2v2\" />\n  <path d=\"M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1\" />\n  <path d=\"M8 15a6 6 0 0 0 12 0v-3\" />\n  <circle cx=\"20\" cy=\"10\" r=\"2\" />", "mail": "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" />\n  <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />", "pill": "<path d=\"m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7\" />\n  <path d=\"m8.5 8.5 7 7\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" />\n  <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" />\n  <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" />\n  <path d=\"m2 2 20 20\" />", "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" />\n  <path d=\"m9 12 2 2 4-4\" />", "code": "<path d=\"m16 18 6-6-6-6\" />\n  <path d=\"m8 6-6 6 6 6\" />", "utensils": "<path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\" />\n  <path d=\"M7 2v20\" />\n  <path d=\"M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7\" />", "arrow-left": "<path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />", "user-round-cog": "<path d=\"m14.305 19.53.923-.382\" />\n  <path d=\"m15.228 16.852-.923-.383\" />\n  <path d=\"m16.852 15.228-.383-.923\" />\n  <path d=\"m16.852 20.772-.383.924\" />\n  <path d=\"m19.148 15.228.383-.923\" />\n  <path d=\"m19.53 21.696-.382-.924\" />\n  <path d=\"M2 21a8 8 0 0 1 10.434-7.62\" />\n  <path d=\"m20.772 16.852.924-.383\" />\n  <path d=\"m20.772 19.148.924.383\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <circle cx=\"18\" cy=\"18\" r=\"3\" />", "log-in": "<path d=\"m10 17 5-5-5-5\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\" />", "smartphone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\" />\n  <path d=\"M12 18h.01\" />", "building-2": "<path d=\"M10 12h4\" />\n  <path d=\"M10 8h4\" />\n  <path d=\"M14 21v-3a2 2 0 0 0-4 0v3\" />\n  <path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\" />\n  <path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\" />", "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\" />", "repeat": "<path d=\"m17 2 4 4-4 4\" />\n  <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" />\n  <path d=\"m7 22-4-4 4-4\" />\n  <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" />\n  <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" />\n  <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" />\n  <circle cx=\"9\" cy=\"7\" r=\"4\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" />\n  <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "arrow-up-right": "<path d=\"M7 7h10v10\" />\n  <path d=\"M7 17 17 7\" />", "text": "<path d=\"M21 5H3\" />\n  <path d=\"M15 12H3\" />\n  <path d=\"M17 19H3\" />", "pin": "<path d=\"M12 17v5\" />\n  <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" />\n  <path d=\"M12 22V12\" />\n  <polyline points=\"3.29 7 12 12 20.71 7\" />\n  <path d=\"m7.5 4.27 9 5.15\" />", "send": "<path d=\"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z\" />\n  <path d=\"M20.7 3.3 9.34 14.66\" />", "list": "<path d=\"M3 5h.01\" />\n  <path d=\"M3 12h.01\" />\n  <path d=\"M3 19h.01\" />\n  <path d=\"M8 5h13\" />\n  <path d=\"M8 12h13\" />\n  <path d=\"M8 19h13\" />", "calendar-check": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"m9 15 2 2 4-4\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "arrow-right": "<path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />", "group": "<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" />\n  <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" />\n  <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" />\n  <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" />\n  <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n  <path d=\"M12 7v5l4 2\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" />\n  <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" />\n  <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />", "calendar-off": "<path d=\"M16 2v3\" />\n  <path d=\"m2 2 20 20\" />\n  <path d=\"M21 9h-5.5\" />\n  <path d=\"M3 9h6\" />\n  <path d=\"M3.586 3.586A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.414-.586\" />\n  <path d=\"M8.656 3H19a2 2 0 0 1 2 2v10.344\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />", "log-out": "<path d=\"m16 17 5-5-5-5\" />\n  <path d=\"M21 12H9\" />\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />", "download": "<path d=\"M12 15V3\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <path d=\"m7 10 5 5 5-5\" />", "list-checks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />", "calendar-range": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M16 2v3\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 2v3\" />\n  <path d=\"M17 13h-6\" />\n  <path d=\"M13 17H7\" />\n  <path d=\"M7 13h.01\" />\n  <path d=\"M17 17h.01\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m16 9-5.5 5.5L8 12\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />", "x": "<path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />", "calendar-clock": "<path d=\"M16 2v3\" />\n  <path d=\"M17 15.5v1.7l1 .625\" />\n  <path d=\"M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935\" />\n  <path d=\"M3 9h9.873\" />\n  <path d=\"M8 2v3\" />\n  <circle cx=\"17\" cy=\"17\" r=\"5\" />", "calendar-days": "<path d=\"M8 2v3\" />\n  <path d=\"M16 2v3\" />\n  <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" />\n  <path d=\"M3 9h18\" />\n  <path d=\"M8 13h.01\" />\n  <path d=\"M12 13h.01\" />\n  <path d=\"M16 13h.01\" />\n  <path d=\"M8 17h.01\" />\n  <path d=\"M12 17h.01\" />\n  <path d=\"M16 17h.01\" />"};
 const meals=(()=>{
  const home='https://www.objednavkaobedu.cz/'
  let v=null,activeDate='',serial=0,device='',lock=false,installEvent=null,sw=null
@@ -720,7 +734,7 @@ const sharedTeam=(()=>{
  const cz=iso=>dates.format(new Date(iso+'T12:00:00'))
  const days=['Ne','Po','Út','St','Čt','Pá','So']
  const range=item=>cz(item.start)+(item.start===item.end?'':' – '+cz(item.end))
- const close='<button type="button" onclick="this.closest(\'dialog\').close()">Zpět</button>'
+ const close='<button type="button" id="teamBack">Zpět</button>'
  function rename(row,save){
   modal('Upravit obsazení',`<form id="act" class="stack" method="post">
     <div><b>${esc(row.role)}</b><p class="small">${esc(row.where)}</p></div>
@@ -728,6 +742,7 @@ const sharedTeam=(()=>{
     <p class="small">Prázdné pole vrátí původní označení pozice. Změna se projeví v plánu týmu. Účet zaměstnance a jeho oprávnění zůstanou stejné.</p>
     <div class="error" id="err" role="alert"></div>
     <div class="between">${close}<button type="submit" class="primary">Uložit jméno</button></div></form>`)
+  $('teamBack').onclick=()=>$('dlg').close()
   processForm(({name})=>save({id:row.id,name:name.trim()}))
  }
  function roster(data,edit,root,save){
@@ -748,6 +763,7 @@ const sharedTeam=(()=>{
     ${approve&&row.overlap?'<div class="note">Ve stejném období je v týmu další žádost nebo schválená dovolená. Zkontrolujte zastupitelnost.</div>':''}
     <div class="error" id="err" role="alert"></div>
     <div class="between">${close}<button type="submit" class="${approve?'primary':'danger'}">${verb} žádost</button></div></form>`)
+  $('teamBack').onclick=()=>$('dlg').close()
   processForm(()=>save({id:row.id,status}))
  }
  function leave(data,edit,root,save){
@@ -930,7 +946,8 @@ const workArea=(()=>{
   const res=await call('view/'+key)
   if(page!==key)return
   const edit=res.edit
-  site.innerHTML=head(modules[key][0],edit?'Zobrazení a správa':'Pouze ke čtení')+`<div class="stack" style="padding-bottom:32px"><div class="between"><span class="pill ${edit?'green':'blue'}">${edit?'Můžete upravovat':'Můžete prohlížet'}</span><button onclick="render()">${ic('refresh-cw')}Obnovit</button></div><div id="advisory" hidden></div><div class="card" id="workModule"></div></div>`
+  site.innerHTML=head(modules[key][0],edit?'Zobrazení a správa':'Pouze ke čtení')+`<div class="stack" style="padding-bottom:32px"><div class="between"><span class="pill ${edit?'green':'blue'}">${edit?'Můžete upravovat':'Můžete prohlížet'}</span><button id="refreshModule">${ic('refresh-cw')}Obnovit</button></div><div id="advisory" hidden></div><div class="card" id="workModule"></div></div>`
+  $('refreshModule').onclick=()=>render()
   const root=$('workModule')
   if(!res.data){
    root.innerHTML=`<p>Správce zatím nepřipravil podklady.${user.admin?' <a href="/vedeni">Otevřít Vedení kliniky</a>':''}</p>`
@@ -1119,7 +1136,7 @@ const accounts=(()=>{
      ${pending?'<p class="small">Před schválením ověřte osobně jméno, e-mail a pracovní pozici.</p>':''}</div>
     <div class="ac-own">
       <label>${check('attendance','Moje docházka')}<span>Moje docházka<small>Vyplnit a vytisknout vlastní výkaz.</small></span></label>
-      <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Připravit zkušební e-mail s výkazem.</small></span></label>
+      <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Odeslat výkaz účetní s kopií majiteli.</small></span></label>
     </div>
     <div class="ac-grid">
      <div class="ac-heading"><b>Týmové přehledy</b><span>Vidět</span><span>Spravovat</span></div>
@@ -1199,7 +1216,7 @@ const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-l
 const logo='<img class="logo" src="/logo.png" width="219" height="72" alt="Stomatologie Ambrožovi">'
 const modules={
  attendance:['Moje docházka','Vlastní měsíční výkaz a jeho tisk.','calendar-days'],
- submit:['Odeslání výkazu','Návrh e-mailu se zkušebními adresami.','send'],
+ submit:['Odeslání výkazu','Účetní a kopie majiteli.','send'],
  agenda:['Program ordinací','Ordinační doba a přestávky.','calendar-clock'],
  shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
  stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
@@ -1232,13 +1249,17 @@ function processForm(fn){
   if(b.disabled)return
   b.disabled=true;$('err').textContent=''
   try{await fn(Object.fromEntries(new FormData(form)),form)}
-  catch(e){if($('err'))$('err').textContent=e.message;else flash(e.message)}
+  catch(e){if(form.isConnected&&form.querySelector('#err'))form.querySelector('#err').textContent=e.message;else flash(e.message)}
   finally{b.disabled=false}
  }
 }
 function pwd(name,label,current=false){
- return `<label>${label}<span class="pass"><input required type="password" maxlength="256" ${current?'':'minlength="12"'} name="${name}" autocomplete="${current?'current-password':'new-password'}"><button type="button" aria-label="Zobrazit heslo" onclick="toggle(this)">${ic('eye')}</button></span></label>`
+ return `<label>${label}<span class="pass"><input required type="password" maxlength="256" ${current?'':'minlength="12"'} name="${name}" autocomplete="${current?'current-password':'new-password'}"><button type="button" aria-label="Zobrazit heslo" data-show-password>${ic('eye')}</button></span></label>`
 }
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-show-password]')
+ if(button)toggle(button)
+})
 function toggle(b){
  const f=b.previousElementSibling,is=f.type==='password';f.type=is?'text':'password'
  b.innerHTML=ic(is?'eye-off':'eye');b.setAttribute('aria-label',is?'Skrýt heslo':'Zobrazit heslo')
@@ -1358,7 +1379,8 @@ function enter(mode='login',notice='',newTab=false){
  <div class="pwdProgress" aria-live="polite"><span id="pwdLength"></span><span id="pwdSame"></span></div>`:un+pwd('password','Heslo',true)}
  <div class="error" id="err" role="alert"></div>
  <button class="primary" type="submit">${bootstrap?'Vytvořit účet správce':reg?'Požádat o registraci':'Přihlásit se'} ${ic('arrow-right')}</button></form>
- ${bootstrap?'':`<div class="sub">${reg?'Už máte účet? <button class="plain" onclick="enter()">Přihlásit se</button>':state.registration===false?'Registrace zaměstnanců je pozastavená.':'Jste tu poprvé? <button class="plain" onclick="enter(\'register\')">Zaregistrovat se</button>'}</div>`}</div></div></div>`
+ ${bootstrap?'':`<div class="sub">${reg?'Už máte účet? <button class="plain" id="entrySwitch">Přihlásit se</button>':state.registration===false?'Registrace zaměstnanců je pozastavená.':'Jste tu poprvé? <button class="plain" id="entrySwitch">Zaregistrovat se</button>'}</div>`}</div></div></div>`
+ if($('entrySwitch'))$('entrySwitch').onclick=()=>enter(reg?'login':'register')
  if(state.online){
   const c=$('act').elements.namedItem('code')
   if(c){
@@ -1369,8 +1391,16 @@ function enter(mode='login',notice='',newTab=false){
   document.querySelector('.access').insertAdjacentHTML('beforeend','<p class="small" style="margin-top:16px;text-align:center">Zkušební provoz · Nezadávejte údaje pacientů.</p>')
  }
  const entry=bindEntry($('act'),reg)
+ if(!reg)$('act').addEventListener('input',e=>{
+  if(e.target.name!=='otp')$('loginFactor')?.remove()
+  $('err').textContent=''
+ })
  processForm(async (data,form)=>{
   if(!entry.check())return
+  if('otp' in data&&!data.otp.trim()){
+   form.elements.otp.focus()
+   throw Error('Vyplňte aktuální ověřovací kód nebo jeden ze záložních kódů.')
+  }
   const submit=form.querySelector('button[type=submit]')
   const initial=submit.innerHTML
   submit.textContent=bootstrap?'Zakládám účet správce…':reg?'Odesílám žádost…':'Přihlašuji…'
@@ -1386,6 +1416,14 @@ function enter(mode='login',notice='',newTab=false){
    let result
    try{result=await call(bootstrap?'bootstrap':reg?'register':'login',data)}
    catch(error){
+    if(!form.isConnected)return
+    if(!reg&&error.field==='otp'){
+     if(!$('loginFactor'))$('err').insertAdjacentHTML('beforebegin','<div id="loginFactor">'+otpField()+'</div>')
+     else $('err').textContent=error.message
+     form.elements.otp.value=''
+     form.elements.otp.focus()
+     return
+    }
     if(error.field){entry.show(error.field,error.message);return}
     if(bootstrap){
      let fresh
@@ -1418,22 +1456,119 @@ async function logout(){
 function modal(title,body){
  const dialog=$('dlg')
  dialog.scrollTop=0
- dialog.innerHTML=`<div class="between"><h2 id="modalHeading">${esc(title)}</h2><button aria-label="Zavřít" class="close" onclick="$('dlg').close()">${ic('x')}</button></div>${body}`
+ dialog.innerHTML=`<div class="between"><h2 id="modalHeading">${esc(title)}</h2><button aria-label="Zavřít" class="close">${ic('x')}</button></div>${body}`
+ dialog.querySelector('.close').onclick=()=>dialog.close()
  dialog.showModal()
 }
+$('dlg').addEventListener('close',()=>{
+ if(!$('dlg').open)$('dlg').replaceChildren()
+})
+window.addEventListener('pagehide',()=>{
+ $('dlg').replaceChildren()
+ document.querySelectorAll('#entry input').forEach(input=>input.value='')
+})
+function otpField(pairing=false){
+ return `<label>Ověřovací kód
+ <input name="otp" required type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="off" autocorrect="off" ${pairing?'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"':'maxlength="32"'} aria-describedby="otpHelp">
+ <small id="otpHelp">${pairing?'Použijte šest číslic z ověřovací aplikace.':'Zadejte šest číslic z ověřovací aplikace nebo nepoužitý záložní kód. Každý kód platí jen jednou.'}</small></label>`
+}
+function securityMenu(){
+ modal('Zabezpečení účtu',`<div class="stack accountSecurity">
+ <section class="stack">
+ <div class="between"><h3>Dvoufázové ověření</h3><span class="pill ${user.mfa?'green':'amber'}">${user.mfa?'Zapnuto':'Vypnuto'}</span></div>
+ <p>${user.mfa?'Přihlašujete se heslem a jednorázovým kódem. Záložní kódy uschovejte pro případ ztráty telefonu.':'Přidejte k heslu jednorázové kódy z aplikace v telefonu. Váš účet zůstane chráněný, i když někdo zjistí heslo.'}</p>
+ <button class="${user.mfa?'danger':'primary'}" id="factorAction">${ic('shield-check')}${user.mfa?'Vypnout dvoufázové ověření':'Zapnout dvoufázové ověření'}</button>
+ </section>
+ <button id="accountPassword">${ic('key-round')}Změnit heslo</button>
+ <button id="otherSessions">${ic('log-out')}Odhlásit ostatní zařízení</button>
+ </div>`)
+ $('factorAction').onclick=()=>securityAction(user.mfa?'disable':'begin')
+ $('accountPassword').onclick=password
+ $('otherSessions').onclick=()=>securityAction('logout_others')
+ $('factorAction').focus()
+}
+function securityAction(action){
+ const begin=action==='begin',disable=action==='disable'
+ const heading=begin?'Nastavit dvoufázové ověření':disable?'Vypnout dvoufázové ověření':'Odhlásit ostatní zařízení'
+ const hint=begin?'Připravte si ověřovací aplikaci, například Google Authenticator. Po ověření hesla se zobrazí klíč k propojení.':disable?'Pro další přihlášení bude stačit heslo. Všechny záložní kódy přestanou platit.':'V tomto prohlížeči zůstanete přihlášeni. Na ostatních zařízeních se budete muset znovu přihlásit.'
+ modal(heading,`<form id="act" class="stack" method="post">
+ <p id="securityHint">${hint}</p>
+ ${pwd('password','Současné heslo',true)}
+ ${disable?otpField():''}
+ <div class="error" id="err" role="alert"></div>
+ <button type="submit" class="${disable?'danger':'primary'}" id="securitySubmit">${begin?'Zobrazit klíč':heading}</button>
+ <button type="button" class="plain" id="securityBack">Zpět</button>
+ </form>`)
+ $('act').elements.password.focus()
+ $('securityBack').onclick=securityMenu
+ processForm(async (data,form)=>{
+  const dlg=$('dlg'),controls=dlg.querySelectorAll('.close,#securityBack')
+  const block=e=>e.preventDefault()
+  dlg.addEventListener('cancel',block)
+  controls.forEach(b=>b.disabled=true)
+  try{
+   const result=await call('security',{action,...data})
+   if(!form.isConnected||!dlg.open)return
+   if(action==='begin'){
+    action='confirm'
+    const pass=form.elements.password
+    if(pass.type==='text')toggle(pass.nextElementSibling)
+    $('securityHint').textContent='Propojení dokončete do 10 minut. Po zapnutí vás portál odhlásí na ostatních zařízeních.'
+    $('err').insertAdjacentHTML('beforebegin',`<div class="note stack securityPair">
+    <p>V aplikaci přidejte účet <b>Ambrož 360°</b> a zvolte ruční zadání klíče a časové kódy (TOTP). Tento tajný klíč nikomu nesdělujte.</p>
+    <code id="factorKey" dir="ltr"></code></div>${otpField(true)}`)
+    $('factorKey').textContent=result.secret
+    $('securitySubmit').textContent='Ověřit kód a zapnout'
+    form.elements.otp.focus({preventScroll:true})
+    return
+   }
+   if(action==='logout_others'){
+    dlg.close()
+    flash('Ostatní zařízení jsou odhlášena.')
+    return
+   }
+   user.mfa=result.mfa
+   if($('securityTip'))$('securityTip').hidden=user.mfa
+   if(user.mfa)showBackupCodes(result.codes)
+   else{
+    dlg.close()
+    flash('Dvoufázové ověření je vypnuté. Ostatní zařízení jsou odhlášena.')
+   }
+  }catch(error){
+   if(form.elements.otp)form.elements.otp.value=''
+   throw error
+  }finally{
+   dlg.removeEventListener('cancel',block)
+   controls.forEach(b=>b.disabled=false)
+  }
+ })
+}
+function showBackupCodes(codes){
+ modal('Uložte si záložní kódy',`<div class="stack accountSecurity">
+ <p class="note green" role="status">Dvoufázové ověření je zapnuté. Při dalším přihlášení použijte nový kód z aplikace.</p>
+ <p>Když ztratíte telefon, použijte po zadání hesla jeden z těchto kódů. Každý funguje jen jednou.</p>
+ <div id="backupCodes" class="securityCodes">${codes.map(code=>`<code dir="ltr">${esc(code)}</code>`).join('')}</div>
+ <p><b>Kódy vidíte pouze teď.</b> Uložte je do bezpečného správce hesel nebo si je opište a uschovejte odděleně od telefonu. Nikomu je neposílejte.</p>
+ <button id="securityDone" class="primary">Kódy mám uložené</button></div>`)
+ $('securityDone').onclick=()=>$('dlg').close()
+ $('securityDone').focus({preventScroll:true})
+}
 function password(){
- modal('Změna hesla',`<form class="stack" id="act">${pwd('old','Dosavadní heslo',true)+pwd('password','Nové heslo')+pwd('repeat','Nové heslo znovu')}<p class="small">Zvolte alespoň 12 znaků. Poté se na všech zařízeních přihlaste znovu.</p><div id="err" class="error"></div><button class="primary" type="submit">Uložit a odhlásit se</button></form>`)
+ modal('Změna hesla',`<form class="stack" id="act" method="post">${pwd('old','Dosavadní heslo',true)+pwd('password','Nové heslo')+pwd('repeat','Nové heslo znovu')}${user.mfa?otpField():''}<p class="small">Zvolte alespoň 12 znaků. Poté se na všech zařízeních přihlaste znovu.</p><div id="err" class="error" role="alert"></div><button class="primary" type="submit">Uložit a odhlásit se</button></form>`)
+ $('act').elements.old.focus()
  processForm(async d=>{
   if(d.password!==d.repeat)throw Error('Hesla se liší.')
-  await call('password',{old:d.old,password:d.password});location.replace('/')
+  await call('password',{old:d.old,password:d.password,otp:d.otp});location.replace('/')
  })
 }
 function tile(url,title,subtitle,icon,primary=false){
  return `<a class="tile ${primary?'main':''}" href="${url}"><div class="between"><span class="symbol">${ic(icon)}</span>${ic('arrow-up-right')}</div><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div></a>`
 }
 function shell(){
- $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button title="Změnit heslo" aria-label="Změnit heslo" onclick="password()">${ic('key-round')}<span>Změnit heslo</span></button><button onclick="logout()">${ic('log-out')}Odhlásit se</button></div></div></div>
+ $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button id="accountSecurity">${ic('shield-check')}Zabezpečení</button><button id="logout">${ic('log-out')}Odhlásit se</button></div></div></div>
  <main id="site"></main>`
+ $('accountSecurity').onclick=securityMenu
+ $('logout').onclick=logout
 }
 const back=`<a href="#uvod" class="btn">${ic('arrow-left')} Zpět na portál</a>`
 async function render(){
@@ -1444,6 +1579,7 @@ async function render(){
  const head=(title,desc)=>`<div class="head between"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${back}</div>`
  const site=$('site')
  if(page==='obedy'){await meals.open();return}
+ if(page==='vykazy'&&user.admin){await reportOverview(site,head);return}
  if(page==='ucty'&&user.admin){
    await accounts.open(site,head)
  }else if(!['submit','attendance'].includes(page)&&Object.hasOwn(modules,page)&&can(page)){
@@ -1453,16 +1589,19 @@ async function render(){
    if(page!==location.hash.slice(1))return
    const cards=[]
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
-   if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?'Vyplnit a odeslat měsíční výkaz.':'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
+   if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
    if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
+   ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}Pro účet správce doporučujeme dvoufázové ověření.</div><button id="securityStart">Nastavit ověření ${ic('arrow-right')}</button></div>`:''}
    <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
    ${user.admin?`<div class="card stack"><h2>Docházka zaměstnanců</h2><div class="between"><div><b>Osobní výkazy</b><p class="small">Po schválení vyplňuje každý zaměstnanec vlastní výkaz ve svém účtu.</p></div><a class="btn" href="/vedeni#dochazka">Otevřít formuláře ${ic('arrow-right')}</a></div>
-   <div class="between"><div><b>Odesílání výkazů</b><p class="small">${state.mail?'Odesílá poštovní server kliniky.':'Zkušební návrh e-mailu nemá skutečné adresy příjemců.'}</p></div><span class="pill ${state.mail?'green':'amber'}">${state.mail?'SMTP nastaveno':'SMTP nenastaveno'}</span></div></div>
-   ${state.package?`<div class="card stack" style="margin-top:16px"><h2>Nasazení na klinice</h2><p class="small">Balíček pro správce obsahuje portál, formuláře a návod pro Windows. Účty a hesla z tohoto prostředí se do něj nepřenášejí.</p><div class="row"><a class="btn" download href="/Ambroz-portal-Windows.zip">${ic('download')} Portál pro Windows</a>${state.transfer?`<button type="button" id="keyTransfer" onclick="transferFinance()">${ic('key-round')} Klíč k ekonomice pro Windows</button>`:''}<a class="btn" download href="/Ambroz-dochazka-formulare.zip">${ic('download')} Samostatné formuláře</a></div></div>`:''}`:''}
+   <div class="between"><div><b>Odesílání výkazů</b><p class="small">${state.mail?'SMTP nastaveno. Ověřte připojení a zkontrolujte přehled za měsíc.':'Přímé odesílání čeká na nastavení SMTP.'}</p></div><a class="btn" href="#vykazy">Odeslané výkazy ${ic('arrow-right')}</a></div></div>
+   ${state.package?`<div class="card stack" style="margin-top:16px"><h2>Nasazení na klinice</h2><p class="small">Balíček pro správce obsahuje portál, formuláře a návod pro Windows. Účty a hesla z tohoto prostředí se do něj nepřenášejí.</p><div class="row"><a class="btn" download href="/Ambroz-portal-Windows.zip">${ic('download')} Portál pro Windows</a>${state.transfer?`<button type="button" id="keyTransfer">${ic('key-round')} Klíč k ekonomice pro Windows</button>`:''}<a class="btn" download href="/Ambroz-dochazka-formulare.zip">${ic('download')} Samostatné formuláře</a></div></div>`:''}`:''}
    ${user.admin?`<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:650">Společné přehledy týmu</summary><p class="small" style="margin:12px 0">Zde uvidíte stejné možnosti správy jako pověření zaměstnanci.</p><div class="row">${Object.entries(modules).slice(2).map(([k,v])=>`<a href="#${k}" class="btn">${ic(v[2])}${esc(v[0])}</a>`).join('')}</div></details>`:''}
    <div class="footer">${user.admin?state.online?'Zkušební provoz · Pracujte pouze s testovacími údaji. Finanční podklady a živé objednávky obědů tu nejsou připojené.':'Účet správce zahrnuje ekonomiku i správu oprávnění. Ekonomika má samostatný třímístný kód majitele.':'Obědy máte k dispozici ve svém účtu. Ostatní části vám povoluje správce.'}</div>`
+   if($('securityStart'))$('securityStart').onclick=()=>securityAction('begin')
+   if($('keyTransfer'))$('keyTransfer').onclick=transferFinance
  }
  window.scrollTo(0,0)
 }
@@ -1476,11 +1615,16 @@ async function init(){
   }
   if(location.pathname!=='/'&&location.pathname!=='/index.html'){location.replace('/');return}
   shell();await render()
- }catch(e){$('root').innerHTML='<div id="entry"><div class="card stack"><p>'+esc(e.message)+'</p><button onclick="location.reload()">Načíst znovu</button></div></div>'}
+ }catch(e){
+  $('root').innerHTML='<div id="entry"><div class="card stack"><p>'+esc(e.message)+'</p><button id="retryEntry">Načíst znovu</button></div></div>'
+  $('retryEntry').onclick=()=>location.reload()
+ }
 }
 async function checkSession(){
- if(document.hidden||!user)return
+ if(document.hidden||!user||$('securitySubmit')?.disabled)return
+ const mfaBefore=user.mfa
  try{const latest=await call('state')
+ if($('securitySubmit')?.disabled||mfaBefore!==user.mfa)return
  if(JSON.stringify(user)!==JSON.stringify(latest.user))location.reload()
  }catch{location.replace('/')}
 }
@@ -1507,6 +1651,49 @@ function transferFinance(){
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   $('dlg').close()
  })
+}
+
+async function reportOverview(site,head){
+ const fmt=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'short',timeStyle:'short'})
+ const month=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit'}).format(new Date())
+ site.innerHTML=head('Odeslané výkazy','Přehled odeslání přímo z portálu.')+`<div class="stack reportOverview">
+ <section class="card stack"><div class="between"><h2>Odesílání výkazů</h2><span id="mailState" class="pill">Načítám…</span></div>
+ <div id="mailInfo" class="small"></div><div class="row"><button id="mailCheck" disabled>${ic('shield-check')} Ověřit SMTP</button><span class="small">Kontrola bez odeslání e-mailu</span></div>
+ <p role="status" id="mailResult" hidden class="note"></p></section>
+ <section class="card stack"><div class="between"><h2>Výkazy podle zaměstnanců</h2><div class="row"><input aria-label="Měsíc výkazu" type="month" id="mailMonth" value="${month}" min="2000-01" max="2099-12"><button aria-label="Obnovit" id="refreshReports">${ic('refresh-cw')}</button></div></div>
+ <p class="small" id="reportCount"></p><div id="reportList" aria-live="polite"></div>
+ <p class="small">Pro každý účet vidíte poslední pokus za vybraný měsíc. Přijetí serverem nepotvrzuje doručení do schránky. U nejasného výsledku nejprve zkontrolujte odeslanou poštu. Ruční zprávy mimo portál se zde nezobrazí.</p></section></div>`
+ const picker=$('mailMonth'),check=$('mailCheck'),result=$('mailResult')
+ let version=0
+ async function load(){
+  const v=++version
+  $('reportList').textContent='Načítám přehled…'
+  $('reportCount').textContent=''
+  try{
+   const r=await call('reports?month='+encodeURIComponent(picker.value))
+   if(!picker.isConnected||v!==version)return
+   $('mailState').className='pill '+(r.configured?'green':'amber')
+   $('mailState').textContent=r.configured?'Nastaveno':'Čeká na nastavení'
+   $('mailInfo').innerHTML=`<div class="mailGrid">${[['Odesílatel',r.sender],['Účetní',r.to],['Kopie',r.cc]].map(([k,val])=>`<div>${k}<b>${esc(val&&!val.endsWith('.invalid')?val:'Nenastaveno')}</b></div>`).join('')}</div>`
+   if(!r.configured)$('mailInfo').insertAdjacentHTML('beforeend',state.online?'<p class="note">Ve Vercelu nastavte pro Production citlivou proměnnou GMAIL_APP_PASSWORD s heslem aplikace Google pro uvedeného odesílatele. Pak proveďte nové nasazení a ověřte SMTP.</p>':'<p class="note">Na serveru nastavte poštu podle návodu pro správce a restartujte portál.</p>')
+   check.disabled=!r.configured
+   $('reportCount').textContent='Přijato serverem · '+r.entries.filter(x=>x.state==='ok').length+' z '+r.entries.length
+   $('reportList').innerHTML=r.entries.map(row=>`<div class="between reportRow"><b>${esc(row.name)}</b><div class="row"><span class="small">${row.when?fmt.format(new Date(row.when)):''}</span><span class="pill ${row.state==='ok'?'green':'amber'}">${row.state==='ok'?'Přijato serverem':row.state==='pending'?'Ověřit v poště':'Zatím bez výkazu'}</span></div></div>`).join('')
+  }catch(e){if(picker.isConnected&&v===version)$('reportList').textContent=e.message}
+ }
+ check.onclick=async()=>{
+  check.disabled=true
+  result.hidden=false
+  result.textContent='Ověřuji šifrované spojení, přihlášení a obě adresy…'
+  try{
+   await call('mailcheck',{})
+   result.textContent='Přihlášení funguje. Poštovní server přijal obě adresy k odeslání. Kontrola skončila bez odeslání zprávy.'
+  }catch(e){result.textContent=e.message}
+  finally{check.disabled=false}
+ }
+ picker.onchange=load
+ $('refreshReports').onclick=load
+ await load()
 }
 </script></body></html><!-- Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 

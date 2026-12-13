@@ -55,6 +55,8 @@ def validate(payload, person):
     check(not person['name'] or person['name'].strip() == payload['name'].strip(),
           'Jméno neodpovídá přidělenému odkazu.')
     check(re.fullmatch(r'(?:19|20|21)\d{2}-(?:0[1-9]|1[0-2])', payload['month']))
+    check(re.fullmatch(payload['month'].replace('-', '') + r'-[0-9A-F]{16}', payload['reportId']),
+          'Neplatné číslo výkazu. Zkontrolujte vybraný měsíc.')
     for k, limit in [('body',50000), ('csv',100000)]:
         text = payload[k]
         check(text.strip() and len(text) <= limit and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', text))
@@ -94,16 +96,113 @@ def validate(payload, person):
     for row in table:
         for field in row:
             # Positive / negative numbers are permitted, spreadsheet formulas are not.
-            clean = field.lstrip()
+            clean = re.sub(r'^[\s\u200b-\u200f\ufeff]+', '', field)
+            check(not clean.startswith(('＝','＋','－','＠')) and '\n' not in field and '\r' not in field)
             check(not clean.startswith(('=', '+', '-', '@')) or
                   re.fullmatch(r'[-+](?:\d+(?:[.,:]\d+)?(?: h)?)?', clean),
                   'V tabulce je nepovolený začátek buňky. Zkontrolujte texty.')
 
 
+from contextlib import contextmanager, closing
+
+
+def recipients(cfg):
+    pair = cfg.get('to', TO), cfg.get('cc', COPY)
+    check(all(re.fullmatch(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}', v or '')
+              and not v.lower().endswith('.invalid') for v in pair)
+          and pair[0].lower() != pair[1].lower(), 'Ověřte obě adresy pro docházku.', 503)
+    return pair
+
+
+def gmail_config(env):
+    """Fixed Gmail endpoint. Addresses are server settings, never request fields."""
+    sender = env.get('ATTENDANCE_FROM', '')
+    pwd = ''.join(env.get('GMAIL_APP_PASSWORD', '').split())
+    cfg = dict(sender=sender, login=sender, to=env.get('ATTENDANCE_TO', ''),
+               cc=env.get('ATTENDANCE_CC', ''))
+    if not re.fullmatch(r'[a-zA-Z0-9.]+@gmail\.com', sender):
+        return {}
+    try:
+        recipients(cfg)
+    except Problem:
+        return {}
+    if re.fullmatch('[a-zA-Z0-9]{16}', pwd):
+        cfg.update(smtp_host='smtp.gmail.com', smtp_port=465, security='ssl', password=pwd)
+    return cfg
+
+
+def prepare(app):
+    with closing(sqlite3.connect(app.database)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS reports(receipt TEXT PRIMARY KEY,stamp TEXT,employee TEXT,message_id TEXT,state TEXT,created TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS report_period(receipt TEXT PRIMARY KEY,month TEXT NOT NULL)')
+        db.execute("DELETE FROM reports WHERE created<datetime('now','-24 months')")
+        db.execute('DELETE FROM report_period WHERE receipt NOT IN (SELECT receipt FROM reports)')
+
+
+def summary(app, month):
+    check(re.fullmatch(r'20\d{2}-(0[1-9]|1[0-2])', month or ''), 'Vyberte měsíc.')
+    times = {}
+    if app.database.is_file() and app.secret:
+        with closing(sqlite3.connect(app.database)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_period'").fetchone():
+                for uid, state, created in db.execute("""SELECT employee,state,created FROM reports
+                        JOIN report_period USING(receipt) WHERE month=? ORDER BY created, reports.rowid""",(month,)):
+                    times[uid] = dict(state=state, when=created.replace(' ','T')+'Z')
+    entries = []
+    for user in app.auth.users():
+        key = hmac.new(app.secret, ('ucet-'+str(user['id'])).encode(), 'sha256').hexdigest() if app.secret else ''
+        if key in times or (user['status']=='active' and (user['admin'] or 'submit' in user['permissions'])):
+            entries.append(dict(name=user['name'], **times.get(key, dict(state='none', when=None))))
+    return dict(month=month, entries=entries, configured=bool(app.cfg.get('smtp_host')),
+                sender=app.cfg.get('sender',''), to=app.cfg.get('to', TO), cc=app.cfg.get('cc', COPY))
+
+
+@contextmanager
+def envelope(cfg):
+    check(cfg.get('smtp_host'), 'Chybí nastavení SMTP nebo heslo aplikace.', 503)
+    pair = recipients(cfg)
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    smtp = None
+    try:
+        args = cfg['smtp_host'], int(cfg['smtp_port'])
+        if cfg['security'] == 'ssl':
+            smtp = smtplib.SMTP_SSL(*args, timeout=9, context=context)
+        elif cfg['security'] == 'starttls':
+            smtp = smtplib.SMTP(*args, timeout=9)
+            smtp.ehlo()
+            smtp.starttls(context=context)
+        else:
+            raise Problem(UNAVAILABLE, 503)
+        smtp.ehlo()
+        smtp.login(cfg['login'], cfg['password'])
+        check(smtp.mail(cfg['sender'])[0] == 250, UNAVAILABLE, 502)
+        for address in pair:
+            if smtp.rcpt(address)[0] not in (250, 251):
+                smtp.rset()
+                raise Problem('Server nepřijal obě adresy. Výkaz nebyl odeslán.', 502)
+        yield smtp
+    except smtplib.SMTPAuthenticationError:
+        raise Problem('Poštovní server odmítl přihlášení. Zkontrolujte účet a heslo aplikace.', 502) from None
+    except (OSError, smtplib.SMTPException):
+        raise Problem(UNAVAILABLE, 502) from None
+    finally:
+        if smtp:
+            try: smtp.close()
+            except OSError: pass
+
+
+def verify(cfg):
+    """Check TLS, login and envelope acceptance, then cancel without sending DATA."""
+    with envelope(cfg) as smtp:
+        check(smtp.rset()[0] == 250, UNAVAILABLE, 502)
+
+
+
 def message(cfg, p):
     msg = EmailMessage(policy=SMTP)
     msg['From'] = cfg['sender']
-    msg['To'], msg['Cc'] = TO, COPY
+    msg['To'], msg['Cc'] = recipients(cfg)
     msg['Subject'] = 'Docházka · ' + p['name'] + ' · ' + p['month']
     msg['Date'] = formatdate(localtime=True)
     msg['Message-ID'] = make_msgid(domain=cfg['sender'].split('@')[-1])
@@ -122,7 +221,7 @@ def deliver(app, token, p):
     digest = lambda s: hmac.new(app.secret, s.encode(), 'sha256').hexdigest()
     receipt = digest(token + '\n' + p['reportId'])
     stamp = digest(json.dumps(p, sort_keys=True))
-    with DBLOCK, sqlite3.connect(app.database) as db:
+    with DBLOCK, closing(sqlite3.connect(app.database)) as db, db:
         item = db.execute('SELECT stamp, state FROM reports WHERE receipt=?', (receipt,)).fetchone()
         if item:
             check(item[0] == stamp, 'Číslo již bylo použito. Zkontrolujte poslední verzi výkazu.', 409)
@@ -134,45 +233,28 @@ def deliver(app, token, p):
         check(attempts < 10, 'Byl dosažen hodinový limit výkazů. Obraťte se na správce.', 429)
         msg = message(cfg, p)
         wire = msg.as_bytes()
-        context = ssl.create_default_context()
-        smtp = None
-        try:
-            args = cfg['smtp_host'], int(cfg['smtp_port'])
-            if cfg['security'] == 'ssl':
-                smtp = smtplib.SMTP_SSL(*args, timeout=20, context=context)
-            elif cfg['security'] == 'starttls':
-                smtp = smtplib.SMTP(*args, timeout=20)
-                smtp.ehlo()
-                smtp.starttls(context=context)
-            else:
-                raise Problem(UNAVAILABLE, 503)
-            smtp.ehlo()
-            smtp.login(cfg['login'], cfg['password'])
-            check(smtp.mail(cfg['sender'])[0] == 250, UNAVAILABLE, 502)
-            for address in (TO, COPY):
-                if smtp.rcpt(address)[0] not in (250, 251):
-                    smtp.rset()
-                    raise Problem('Server nepřijal obě adresy. Výkaz nebyl odeslán.', 502)
+        with envelope(cfg) as smtp:
             # A crash or lost response after DATA requires manual review, never blind retries.
             db.execute("INSERT INTO reports VALUES (?,?,?,?,'pending',CURRENT_TIMESTAMP)",
                        (receipt, stamp, employee, str(msg['Message-ID'])))
+            db.execute("INSERT INTO report_period VALUES (?,?)", (receipt,p['month']))
             db.commit()
+            if hasattr(app, 'reserve_report'):
+                app.reserve_report()
             try:
                 status, _ = smtp.data(wire)
             except smtplib.SMTPDataError as ex:
                 status = ex.smtp_code
-            except OSError:
+            except (OSError, smtplib.SMTPException):
                 raise Problem(UNCERTAIN, 503) from None
+            if hasattr(app, 'finalize_report'):
+                app.finalize_report(receipt,stamp,status == 250)
+                check(status == 250,'Poštovní server výkaz nepřijal. Ověřte nastavení pošty.',502)
+                return
             if status != 250:
                 db.execute('DELETE FROM reports WHERE receipt=?', (receipt,))
+                db.execute('DELETE FROM report_period WHERE receipt=?', (receipt,))
                 db.commit()
                 raise Problem('Poštovní server výkaz nepřijal. Ověřte nastavení pošty.', 502)
             db.execute("UPDATE reports SET state='ok' WHERE receipt=?", (receipt,))
             db.commit()
-        except OSError:
-            raise Problem(UNAVAILABLE, 502) from None
-        finally:
-            if smtp:
-                smtp.close()
-
-

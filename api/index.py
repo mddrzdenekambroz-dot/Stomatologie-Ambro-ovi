@@ -1,6 +1,8 @@
-"""Vercel pilot. No clinic server keys, SMTP, live orders or accounting records."""
+"""Vercel portal. Private credentials are supplied only in production."""
 from pathlib import Path
 import os, re, sys, threading, hmac, time, secrets
+import sqlite3
+from contextlib import closing
 from collections import defaultdict,deque
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -14,6 +16,7 @@ guard=threading.Lock()
 recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password',
+    '/api/security','/api/reports','/api/mailcheck',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/vedeni','/dochazka.html'))
 
 def verify_storage(snapshot, digest, supplied):
@@ -53,13 +56,41 @@ class LunchSettings:
         return dict(prefs=prefs,connected=False,available=False,devices=[],mail=False,pushKey='',delivery={},terms='')
 
 class handler(portal.ClinicHandler):
+    def reserve_report(self):
+        # A booking must exist durably before SMTP DATA can have any effect.
+        try:
+            self.snapshot.commit()
+        except Conflict:
+            raise portal.RequestError(409,'Data se mezitím změnila. Výkaz nebyl odeslán. Zkuste to znovu.')
+        except Exception:
+            raise portal.RequestError(503,'Výkaz nebyl odeslán. Nepodařilo se uložit záznam o odesílání.')
+
+    def finalize_report(self,receipt,stamp,accepted):
+        # Merge a receipt into the latest snapshot. Never retry SMTP DATA.
+        for attempt in range(3):
+            try:
+                with State() as current:
+                    if not current.exists:raise Unavailable()
+                    with closing(sqlite3.connect(current.folder/'odeslani.db')) as db,db:
+                        sql=("UPDATE reports SET state='ok' WHERE " if accepted else "DELETE FROM reports WHERE ")
+                        changed=db.execute(sql+"receipt=? AND stamp=? AND state='pending'",(receipt,stamp))
+                        if changed.rowcount!=1: raise Unavailable()
+                        if not accepted:db.execute('DELETE FROM report_period WHERE receipt=?',(receipt,))
+                    current.commit()
+                    self.committed=True
+                    return
+            except Conflict: continue
+            except Exception: break
+        raise portal.RequestError(503,portal.posta.UNCERTAIN)
+
     def send_header(self,name,value):
         if name.lower()=='referrer-policy':value='no-referrer'
         return super().send_header(name,value)
 
     def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
         state=getattr(self,'snapshot',None)
-        if state and self.command=='POST' and 200<=status<300 and not self.committed:
+        persist_limit=status==400 and getattr(self,'save_auth_limit',False)
+        if state and self.command=='POST' and (200<=status<300 or persist_limit) and not self.committed:
             try:
                 if state.exists or self.route=='/api/bootstrap':
                     state.commit(bootstrap=self.route=='/api/bootstrap')
@@ -75,6 +106,7 @@ class handler(portal.ClinicHandler):
     def do_GET(self):
         real=self.server
         self.committed=False
+        self.save_auth_limit=False
         self.snapshot=None
         self.route=urlsplit(self.path).path
         host=(self.headers.get('Host') or '').lower()
@@ -91,11 +123,14 @@ class handler(portal.ClinicHandler):
                 return self.reply({'error':'Použijte adresu portálu.'},403)
             if self.command=='POST' and not self.same_origin(self.token()):
                 return self.reply({'error':'Znovu otevřete portál v prohlížeči.'},403)
-            if not re.fullmatch('[a-f0-9]{64}',app.setup_hash):raise Unavailable()
+            if self.route=='/api/bootstrap' and os.environ.get('PORTAL_ALLOW_SETUP')!='1':
+                return self.reply({'error':'Založení prvního správce je uzavřené.'},409)
             ip=self.headers.get('X-Real-IP','')
             if ip and re.fullmatch(r'[a-fA-F0-9.:]{1,45}',ip):
                 self.client_address=(ip,0)
             with State() as snapshot:
+                if not snapshot.exists and (os.environ.get('PORTAL_ALLOW_SETUP')!='1'
+                    or not re.fullmatch('[a-f0-9]{64}',app.setup_hash)):raise Unavailable()
                 if self.command=='POST' and self.route=='/api/state':
                     if verify_storage(snapshot,app.setup_hash,self.headers.get('X-Storage-Check','')):
                         return self.reply({'verified':True})
@@ -103,6 +138,18 @@ class handler(portal.ClinicHandler):
                 self.snapshot=snapshot
                 app.auth=portal.Auth(snapshot.folder/'ucty.db')
                 app.data=portal.Stored(snapshot.folder/'klinika.db')
+                if os.environ.get('VERCEL_ENV')=='production':
+                    app.cfg=portal.posta.gmail_config(os.environ)
+                app.database=snapshot.folder/'odeslani.db'
+                key=snapshot.folder/'odeslani.key'
+                if app.database.exists() and not key.exists():raise Unavailable()
+                app.secret=key.read_bytes() if key.exists() else None
+                if self.route=='/dochazka.html' and self.command=='POST' and app.cfg.get('smtp_host'):
+                    if not app.secret:
+                        app.secret=secrets.token_bytes(32)
+                        key.write_bytes(app.secret)
+                    app.reserve_report=self.reserve_report
+                    app.finalize_report=self.finalize_report
                 app.lunch=LunchSettings(app.data)
                 if self.route=='/api/users' and self.command=='GET' and re.fullmatch(r'[a-z0-9-]+\.vercel\.app',prod):
                     app.origin='https://'+prod

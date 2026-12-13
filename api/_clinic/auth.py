@@ -1,6 +1,7 @@
 """Accounts and opaque server-side sessions for the clinic portal (stdlib only)."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -14,6 +15,9 @@ from contextlib import contextmanager, closing
 MODULES = ('agenda', 'shifts', 'stock', 'devices', 'tasks', 'leave', 'team', 'project')
 PERMISSIONS = ('attendance', 'submit', *MODULES, *('edit_' + mod for mod in MODULES))
 SESSION_TTL = 8 * 60 * 60
+MAX_SESSIONS = 5
+MAX_PENDING = 50
+ENROLL_TTL = 10 * 60
 ITERATIONS = 600_000
 _BAD_LOGIN = 'Nesprávné uživatelské jméno nebo heslo.'
 _DUMMY_SALT = secrets.token_bytes(16)
@@ -27,6 +31,14 @@ class FieldError(ValueError):
     def __init__(self, field, reason):
         self.field = field
         super().__init__(reason)
+
+
+class RateLimited(Exception):
+    pass
+
+
+class FactorRequested(FieldError):
+    pass
 
 
 def _validate(data, key, check, *args):
@@ -91,7 +103,58 @@ def _id(value):
 
 def _public(row):
     return {**{k: row[k] for k in ('id', 'username', 'name', 'role', 'email', 'status')},
-            'admin': bool(row['admin']), 'permissions': json.loads(row['permissions'])}
+            'admin': bool(row['admin']), 'mfa': bool(row['mfa']),
+            'permissions': json.loads(row['permissions'])}
+
+
+def _totp(secret, counter):
+    """RFC 6238, default Authenticator profile (SHA-1, six digits, 30 s)."""
+    digest = hmac.digest(secret, counter.to_bytes(8, 'big'), 'sha1')
+    offset = digest[-1] & 15
+    value = int.from_bytes(digest[offset:offset+4], 'big') & 0x7fffffff
+    return f'{value % 1000000:06d}'
+
+
+def _otp_text(value):
+    if not isinstance(value, str) or len(value) > 64 or not value.isascii():
+        return ''
+    return value.replace(' ', '').replace('-', '').upper()
+
+
+def _match_counter(secret, code, last):
+    if len(code) == 6 and code.isdigit():
+        now = int(time.time()) // 30
+        for counter in (now + 1, now, now - 1):
+            if counter > last and hmac.compare_digest(_totp(secret, counter), code):
+                return counter
+    raise FieldError('otp', 'Kód je neplatný nebo již použitý. Zkuste další kód z aplikace.')
+
+
+def _consume_factor(db, uid, value):
+    """Must run inside the same write transaction as the protected operation."""
+    row = db.execute('SELECT secret, last_counter FROM auth_mfa WHERE account=?', (uid,)).fetchone()
+    if not row:
+        return
+    if value is None or value == '':
+        raise FieldError('otp', 'Zadejte kód z ověřovací aplikace nebo záložní kód.')
+    code = _otp_text(value)
+    if re.fullmatch('[A-Z2-7]{16}', code):
+        digest = hashlib.sha256(code.encode('ascii')).digest()
+        if db.execute('DELETE FROM auth_recovery WHERE account=? AND digest=?',
+                      (uid, digest)).rowcount == 1:
+            return
+    counter = _match_counter(row['secret'], code, row['last_counter'])
+    db.execute('UPDATE auth_mfa SET last_counter=? WHERE account=?', (counter, uid))
+
+
+def _issue_codes(db, uid):
+    codes = []
+    for _ in range(8):
+        code = base64.b32encode(secrets.token_bytes(10)).decode('ascii')
+        db.execute('INSERT INTO auth_recovery(account,digest) VALUES(?,?)',
+                   (uid, hashlib.sha256(code.encode('ascii')).digest()))
+        codes.append('-'.join(code[i:i+4] for i in range(0, 16, 4)))
+    return codes
 
 
 class Auth:
@@ -117,8 +180,28 @@ class Auth:
                 );
                 CREATE INDEX IF NOT EXISTS auth_expiry ON auth_sessions(expires);
                 CREATE INDEX IF NOT EXISTS auth_user_sessions ON auth_sessions(account);
+                CREATE TABLE IF NOT EXISTS auth_mfa (
+                    account INTEGER PRIMARY KEY REFERENCES auth_accounts(id) ON DELETE CASCADE,
+                    secret BLOB NOT NULL, last_counter INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS auth_enrollment (
+                    account INTEGER PRIMARY KEY REFERENCES auth_accounts(id) ON DELETE CASCADE,
+                    session BLOB NOT NULL REFERENCES auth_sessions(token_hash) ON DELETE CASCADE,
+                    secret BLOB NOT NULL, expires INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS auth_recovery (
+                    account INTEGER NOT NULL REFERENCES auth_mfa(account) ON DELETE CASCADE,
+                    digest BLOB NOT NULL, PRIMARY KEY(account, digest)
+                );
+                CREATE VIEW IF NOT EXISTS auth_profiles AS
+                    SELECT a.id, a.username, a.name, a.role, a.email, a.status, a.admin, a.permissions,
+                           EXISTS (SELECT 1 FROM auth_mfa WHERE account=a.id) AS mfa
+                    FROM auth_accounts AS a;
                 CREATE TABLE IF NOT EXISTS auth_settings (
                     key TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value IN (0,1))
+                );
+                CREATE TABLE IF NOT EXISTS auth_limits (
+                    bucket BLOB PRIMARY KEY, expires INTEGER NOT NULL, failures INTEGER NOT NULL
                 );
                 INSERT OR IGNORE INTO auth_settings VALUES('registration',1);
                 CREATE TABLE IF NOT EXISTS auth_changes (
@@ -184,6 +267,8 @@ class Auth:
                 _require(not empty, 'Nejdřív založte účet správce.')
                 _require(db.execute("SELECT value FROM auth_settings WHERE key='registration'").fetchone()[0],
                          'Registrace je pozastavená. Požádejte správce o její otevření.')
+                _require(db.execute("SELECT COUNT(*) FROM auth_accounts WHERE status='pending'").fetchone()[0] < MAX_PENDING,
+                         'Registrace je dočasně plná. Kontaktujte správce.')
             if db.execute('SELECT 1 FROM auth_accounts WHERE username=?', (username,)).fetchone():
                 raise FieldError('username','Toto uživatelské jméno je obsazené.')
             # Client-supplied admin, status and permissions are never trusted.
@@ -194,7 +279,7 @@ class Auth:
                 (username, name, role, email, int(bootstrap),
                  'active' if bootstrap else 'pending',
                  json.dumps(PERMISSIONS if bootstrap else []), salt, ITERATIONS, digest))
-            created = db.execute('SELECT * FROM auth_accounts WHERE id=?',
+            created = db.execute('SELECT * FROM auth_profiles WHERE id=?',
                                  (cur.lastrowid,)).fetchone()
             return self._session(db, created) if start_session else _public(created)
 
@@ -204,9 +289,40 @@ class Auth:
         token = secrets.token_urlsafe(32)
         now = int(time.time())
         db.execute('DELETE FROM auth_sessions WHERE expires<=?', (now,))
+        db.execute('DELETE FROM auth_enrollment WHERE expires<=?', (now,))
         db.execute('INSERT INTO auth_sessions(token_hash,account,expires) VALUES (?,?,?)',
                    (_token_digest(token), row['id'], now + SESSION_TTL))
+        db.execute("""DELETE FROM auth_sessions WHERE rowid IN (
+                          SELECT rowid FROM auth_sessions WHERE account=?
+                          ORDER BY rowid DESC LIMIT -1 OFFSET ?)""", (row['id'], MAX_SESSIONS))
         return token, _public(row)
+
+    def guarded(self, address, account, operation):
+        pair = ('login-v1', address, account)
+        keys = tuple(hashlib.sha256(json.dumps(key).encode()).digest() for key in (pair,pair[:2]))
+        now = int(time.time())
+        with self._connection() as db:
+            for key, maximum in zip(keys,(8,40)):
+                count = db.execute('SELECT failures FROM auth_limits WHERE bucket=? AND expires>?',
+                                   (key,now)).fetchone()
+                if count and count[0]>=maximum:
+                    raise RateLimited('Příliš mnoho neúspěšných pokusů. Počkejte pět minut.')
+        try:
+            result = operation()
+        except FactorRequested:
+            raise
+        except ValueError:
+            with self._connection(write=True) as db:
+                db.execute('DELETE FROM auth_limits WHERE expires<=?',(now,))
+                for key in keys:
+                    db.execute('''INSERT INTO auth_limits(bucket,expires,failures) VALUES (?,?,1)
+                        ON CONFLICT(bucket) DO UPDATE SET failures=failures+1''',(key,now+300))
+                db.execute('''DELETE FROM auth_limits WHERE rowid IN (SELECT rowid FROM auth_limits
+                        ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET 2048)''')
+            raise
+        with self._connection(write=True) as db:
+            db.execute('DELETE FROM auth_limits WHERE bucket=? OR expires<=?',(keys[0],now))
+        return result
 
     def login(self, data):
         _require(isinstance(data, dict), _BAD_LOGIN)
@@ -221,10 +337,15 @@ class Auth:
         _require(row is not None and hmac.compare_digest(digest, row['digest']), _BAD_LOGIN)
         with self._connection(write=True) as db:
             # Recheck after hashing so changing a password cannot resurrect an old session.
-            current = db.execute('SELECT * FROM auth_accounts WHERE id=?', (row['id'],)).fetchone()
+            current = db.execute('SELECT p.*, a.digest FROM auth_profiles AS p '
+                                 'JOIN auth_accounts AS a ON p.id=a.id WHERE p.id=?',
+                                 (row['id'],)).fetchone()
             _require(current and hmac.compare_digest(digest, current['digest']), _BAD_LOGIN)
             _require(current['status'] != 'pending', 'Registrace čeká na schválení správcem.')
             _require(current['status'] == 'active', 'Přístup je pozastaven. Kontaktujte správce.')
+            if current['mfa'] and data.get('otp') in (None,''):
+                raise FactorRequested('otp', 'Zadejte kód z ověřovací aplikace nebo záložní kód.')
+            _consume_factor(db, row['id'], data.get('otp'))
             return self._session(db, current)
 
     def user(self, token):
@@ -233,7 +354,7 @@ class Auth:
             return None
         with self._connection() as db:
             row = db.execute("""
-                SELECT a.* FROM auth_accounts AS a JOIN auth_sessions AS s ON a.id=s.account
+                SELECT a.* FROM auth_profiles AS a JOIN auth_sessions AS s ON a.id=s.account
                 WHERE s.token_hash=? AND s.expires>? AND a.status='active'""",
                 (digest, int(time.time()))).fetchone()
             return _public(row) if row else None
@@ -247,7 +368,7 @@ class Auth:
     def users(self):
         with self._connection() as db:
             return [_public(row) for row in db.execute(
-                "SELECT * FROM auth_accounts ORDER BY status='pending' DESC,admin DESC,name,id")]
+                "SELECT * FROM auth_profiles ORDER BY status='pending' DESC,admin DESC,name,id")]
 
     def update(self, actor_id, data):
         _require(isinstance(data, dict))
@@ -278,12 +399,10 @@ class Auth:
                        (int(time.time()),actor_id,target,status,json.dumps(permissions)))
             if status != 'active':
                 db.execute('DELETE FROM auth_sessions WHERE account=?', (target,))
-            return _public(db.execute('SELECT * FROM auth_accounts WHERE id=?',
+            return _public(db.execute('SELECT * FROM auth_profiles WHERE id=?',
                                       (target,)).fetchone())
 
-    def password(self, user_id, old, new):
-        uid = _id(user_id)
-        new = _password(new)
+    def _reauth(self, uid, old):
         _require(isinstance(old, str) and len(old) <= 128 and old.isprintable(),
                  'Původní heslo není správné.')
         with self._connection() as db:
@@ -291,13 +410,60 @@ class Auth:
                              (uid,)).fetchone()
         _require(row and hmac.compare_digest(_derive(old, row['salt'], row['iterations']),
                                              row['digest']), 'Původní heslo není správné.')
+        return row['digest']
+
+    def password(self, user_id, old, new, otp=None):
+        uid = _id(user_id)
+        new = _password(new)
+        previous = self._reauth(uid, old)
         _require(new != old, 'Vyberte jiné heslo než dosavadní.')
         salt = secrets.token_bytes(16)
         digest = _derive(new, salt, ITERATIONS)
         with self._connection(write=True) as db:
             cur = db.execute("UPDATE auth_accounts SET salt=?,iterations=?,digest=? "
                              "WHERE id=? AND digest=? AND status='active'",
-                             (salt, ITERATIONS, digest, uid, row['digest']))
+                             (salt, ITERATIONS, digest, uid, previous))
             _require(cur.rowcount == 1, 'Účet byl mezitím změněn. Přihlaste se znovu.')
+            _consume_factor(db, uid, otp)
             db.execute('DELETE FROM auth_sessions WHERE account=?', (uid,))
         return True
+
+    def security(self, user_id, token, data):
+        uid = _id(user_id)
+        session = _token_digest(token)
+        _require(session and isinstance(data, dict))
+        action = data.get('action')
+        _require(action in ('begin', 'confirm', 'disable', 'logout_others'))
+        previous = self._reauth(uid, data.get('password'))
+        with self._connection(write=True) as db:
+            now = int(time.time())
+            valid = db.execute("""SELECT 1 FROM auth_sessions AS s JOIN auth_accounts AS a
+                ON s.account=a.id WHERE a.id=? AND s.token_hash=? AND s.expires>?
+                AND a.status='active' AND a.digest=?""", (uid, session, now, previous)).fetchone()
+            _require(valid, 'Přihlaste se prosím znovu.')
+            enabled = db.execute('SELECT 1 FROM auth_mfa WHERE account=?', (uid,)).fetchone()
+            if action in ('begin', 'confirm'):
+                _require(not enabled, 'Dvoufázové ověření už je zapnuté.')
+            if action == 'begin':
+                secret = secrets.token_bytes(20)
+                db.execute('INSERT OR REPLACE INTO auth_enrollment(account,session,secret,expires) '
+                           'VALUES(?,?,?,?)', (uid, session, secret, now + ENROLL_TTL))
+                return {'secret': base64.b32encode(secret).decode('ascii')}
+            if action == 'confirm':
+                pending = db.execute('SELECT secret FROM auth_enrollment WHERE account=? '
+                                     'AND session=? AND expires>?', (uid, session, now)).fetchone()
+                _require(pending, 'Nastavení vypršelo. Spusťte ho prosím znovu.')
+                counter = _match_counter(pending['secret'], _otp_text(data.get('otp')), -1)
+                db.execute('INSERT INTO auth_mfa(account,secret,last_counter) VALUES(?,?,?)',
+                           (uid, pending['secret'], counter))
+                db.execute('DELETE FROM auth_enrollment WHERE account=?', (uid,))
+                result = {'mfa': True, 'codes': _issue_codes(db, uid)}
+            elif action == 'disable':
+                _require(enabled, 'Dvoufázové ověření už je vypnuté.')
+                _consume_factor(db, uid, data.get('otp'))
+                db.execute('DELETE FROM auth_mfa WHERE account=?', (uid,))
+                result = {'mfa': False}
+            else:
+                result = {'ok': True}
+            db.execute('DELETE FROM auth_sessions WHERE account=? AND token_hash<>?', (uid, session))
+            return result

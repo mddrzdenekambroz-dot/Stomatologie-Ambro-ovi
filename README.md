@@ -6,8 +6,16 @@ Zkušební nasazení pro Stomatologii Ambrožovi na Vercelu. Všechny stránky o
 
 Použijte samostatné soukromé úložiště Vercel Blob v EU a aktivujte citlivé proměnné pouze pro produkční prostředí. `PORTAL_STATE_KEY` je náhodný šifrovací klíč o 32 bajtech v hexadecimálním tvaru. `PORTAL_SETUP_HASH` je SHA-256 jednorázového aktivačního kódu zapsaného velkými písmeny. Připojení úložiště dodá `BLOB_READ_WRITE_TOKEN`. Žádná z těchto hodnot nepatří do repozitáře. Při dalším nasazení zachovejte klíč i úložiště.
 
+Prázdnou instalaci lze založit jen při explicitním nastavení `PORTAL_ALLOW_SETUP=1`. Po aktivaci tuto hodnotu odstraňte a znovu nasaďte. Bez ní chybějící stav neotevře registraci nového správce.
+
 Po aktivaci otevřete Vedení kliniky a zkontrolujte modelová data. Zaměstnanci se hlásí na `/registrace`. Ve správě účtů lze zastavit nové registrace a upravit nebo pozastavit jednotlivé přístupy.
+
+## Zabezpečení a pošta
+
+Každý účet může v nabídce Zabezpečení nastavit druhý faktor TOTP a získat jednorázové záložní kódy. Další přihlášení lze ukončit. Pro nasazení s TOTP používejte pouze verze podporující druhý faktor.
+
+Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pouze v prostředí Vercelu citlivé proměnné `ATTENDANCE_FROM` (účet Gmail), `ATTENDANCE_TO` (účetní), `ATTENDANCE_CC` (kopie) a `GMAIL_APP_PASSWORD` (16 znaků, heslo aplikace Google). Znovu nasaďte a otevřete Odeslané výkazy → Ověřit SMTP. Kontrola neodesílá zprávu. Záznam o odeslání se uloží před předáním obsahu. Nejasný výsledek zkontrolujte ve složce Odeslané. Samostatné soubory HTML jsou ukázkové a nepřipojují se k SMTP.
 
 ## Omezení pilotu
 
-Používejte pouze testovací údaje. Souběžné změny mají ochranu proti přepsání. Při konfliktu obnovte stránku a změnu zopakujte. Ukládá se jediná šifrovaná kopie stavu, nejvýše 32 MiB před kompresí. Pro skutečný provoz zajistěte databázi, zálohování a posouzení zabezpečení a ochrany osobních údajů. Ekonomika obsahuje ukázkový model. Příjemci pošty jsou zkušební adresy. Automatická objednávka jídel, upozornění a SMTP v této verzi neběží.
+Používejte pouze testovací údaje. Souběžné změny mají ochranu proti přepsání. Při konfliktu obnovte stránku a změnu zopakujte. Ukládá se jediná šifrovaná kopie stavu, nejvýše 32 MiB před kompresí. Pro skutečný provoz zajistěte databázi, zálohování a posouzení zabezpečení a ochrany osobních údajů. Ekonomika obsahuje ukázkový model. Po konfiguraci SMTP se výkazy z účtů odesílají na skutečné adresy. Automatické objednávky jídel a upozornění v této verzi neběží.

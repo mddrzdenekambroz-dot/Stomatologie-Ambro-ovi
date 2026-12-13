@@ -7,7 +7,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from auth import Auth,FieldError,MODULES as SECTIONS
+from auth import Auth,FieldError,RateLimited,FactorRequested,MODULES as SECTIONS
 import access
 import economic_access
 import posta
@@ -65,11 +65,19 @@ class ClinicHandler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(data)))
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Referrer-Policy','strict-origin')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Vary','Cookie')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        if not self.server.preview:
+            self.send_header('X-Frame-Options','DENY')
+            self.send_header('Cross-Origin-Opener-Policy','same-origin')
+        if getattr(self.server,'online',False):
+            self.send_header('Strict-Transport-Security','max-age=31536000')
         self.send_header('X-Robots-Tag','noindex, nofollow')
-        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()')
         frame="'self' https://chatgpt.com https://*.chatgpt.com" if self.server.preview else "'none'"
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors "+frame+"; object-src 'none'; form-action 'self'")
+        scripts="'nonce-"+self.page_nonce+"'" if hasattr(self,'page_nonce') else "'none'"
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src "+scripts+"; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors "+frame+"; object-src 'none'; form-action 'self'")
         if cookie is not None:
             # The private preview may be embedded in the owner's browser.
             policy='SameSite=Lax'+('; Secure' if self.server.secure else '')
@@ -79,6 +87,10 @@ class ClinicHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command!='HEAD':self.wfile.write(data)
     def page(self,source):
+        if isinstance(source,str):source=source.encode()
+        self.page_nonce=secrets.token_urlsafe(24)
+        if source.count(b'<script>')!=1: raise RequestError(500,'Nepodařilo se ověřit šablonu stránky.')
+        source=source.replace(b'<script>',b'<script nonce="'+self.page_nonce.encode()+b'">',1)
         if self.server.preview:
             if isinstance(source,str):source=source.encode()
             proof=self.page_proof(self.token(),int(time.time()//3600))
@@ -117,10 +129,25 @@ class ClinicHandler(BaseHTTPRequestHandler):
     def limit(self,key,cap=15):
         app=self.server
         with app.lock:
+            if len(app.tries)>=4096 and key not in app.tries:
+                for stale in list(app.tries):
+                    if not app.tries[stale] or app.tries[stale][-1]<time.monotonic()-300:
+                        del app.tries[stale]
+                require(len(app.tries)<4096,429,'Počkejte prosím několik minut.')
             events=app.tries[key];now=time.monotonic()
             while events and events[0]<now-300:events.popleft()
             require(len(events)<cap,429,'Příliš mnoho pokusů. Počkejte pět minut a zkuste to znovu.')
             events.append(now)
+    def guarded(self, account, operation):
+        try:
+            return self.server.auth.guarded(self.client_address[0],account,operation)
+        except RateLimited as ex:
+            raise RequestError(429,str(ex))
+        except FactorRequested:
+            raise
+        except ValueError:
+            self.save_auth_limit=True
+            raise
     def dispatch(self,post):
         app=self.server
         root=app.root
@@ -138,9 +165,11 @@ class ClinicHandler(BaseHTTPRequestHandler):
             if path in ('/api/bootstrap','/api/register'):
                 for key in ('name','role'):
                     if type(data.get(key)) is str:data[key]=' '.join(data[key].split())
-            if path in ('/api/bootstrap','/api/register','/api/login','/api/password'):
+            if path in ('/api/bootstrap','/api/register','/api/login','/api/password','/api/security'):
                 self.limit('ip:'+self.client_address[0],80)
-                self.limit('user:'+str(data.get('username',''))[:64].lower()+path,15)
+                if path in ('/api/bootstrap','/api/register','/api/login'):
+                    key=str(data.get('username','')).strip().lower()[:254] if path=='/api/login' else ''
+                    self.limit('user:'+self.client_address[0]+':'+hashlib.sha256(key.encode()).hexdigest()+path,15)
             if path=='/api/bootstrap':
                 require(not auth.ready(),409,'První správce už existuje.')
                 code=str(data.get('code','')).strip().upper()
@@ -157,7 +186,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 auth.register(data)
                 return self.reply({'ok':True})
             if path=='/api/login':
-                new,user=auth.login(data)
+                new,user=self.guarded('login:'+key,lambda:auth.login(data))
                 if token:auth.logout(token)
                 return self.reply({'ok':True,'user':user},cookie=new)
             if path=='/api/logout':
@@ -196,6 +225,20 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if post and path=='/api/security':
+            self.limit('reauth:'+str(uid),12)
+            result=self.guarded('account:'+str(uid),lambda:auth.security(uid,token,data))
+            return self.reply({'ok':True,**result})
+        if path=='/api/reports' and not post:
+            require(admin)
+            params=parse_qs(urlsplit(self.path).query,max_num_fields=4)
+            return self.reply(posta.summary(app,params.get('month',[''])[0]))
+        if path=='/api/mailcheck' and post:
+            require(admin)
+            require(not data,400,'Kontrola nepřijímá žádné údaje.')
+            self.limit('mailcheck:'+str(uid),4)
+            posta.verify(app.cfg)
+            return self.reply({'ok':True})
         if path.startswith('/api/view/'):
             mod=path.removeprefix('/api/view/')
             require(mod in MODULES and can(mod))
@@ -250,12 +293,16 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 return self.page(src.replace('/*CLINIC_STATE*/null',js(payload),1))
             if path=='/dochazka.html':
                 require(can('attendance'))
+                can_send=can('submit') and (not getattr(app,'online',False) or bool(app.cfg.get('smtp_host')))
                 person={'id':'ucet-'+str(uid),'name':user['name'],'role':user['role'],'portal':True,
-                        'canSend':can('submit'),'store':app.data.get(uid,'draft')}
+                        'canSend':can_send,'store':app.data.get(uid,'draft')}
                 src=(root/'formular.html').read_text(encoding='utf-8')
-                if not can('submit'):
+                if not can_send:
                     src=src.replace(posta.TO,'').replace(posta.COPY,'')
-                src=src.replace(FLAG,'const LOCAL_SEND=true;' if app.cfg.get('smtp_host') and can('submit') else FLAG,1)
+                elif app.cfg.get('smtp_host'):
+                    to,cc=posta.recipients(app.cfg)
+                    src=src.replace(posta.TO,to).replace(posta.COPY,cc)
+                src=src.replace(FLAG,'const LOCAL_SEND=true;' if app.cfg.get('smtp_host') and can_send else FLAG,1)
                 return self.page(src.replace(SEED,'const profileSeed='+js(person)+';',1))
             if path in ('/Ambroz-dochazka-formulare.zip','/Ambroz-dochazka-server.zip','/Ambroz-portal-Windows.zip'):
                 require(admin)
@@ -265,7 +312,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 return self.reply(f.read_bytes(),mime='application/zip',filename=f.name)
         else:
             if path=='/api/password':
-                auth.password(uid,data.get('old'),data.get('password'))
+                self.limit('reauth:'+str(uid),12)
+                self.guarded('account:'+str(uid),lambda:auth.password(uid,data.get('old'),data.get('password'),data.get('otp')))
                 return self.reply({'ok':True},cookie='')
             if path in ('/api/users','/api/registration'):
                 require(admin)
@@ -297,6 +345,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 require(can('attendance') and can('submit'))
                 require(bool(app.cfg.get('smtp_host')),503,'Přímé odesílání není nastaveno.')
                 posta.validate(data,user)
+                self.limit('report:'+str(uid),15)
+                require(auth.user(token)==user)
+                posta.prepare(app)
                 posta.deliver(app,'ucet-'+str(uid),data)
                 return self.reply({'ok':True,'reportId':data['reportId']})
         raise RequestError(404,'Stránka nebyla nalezena.')
@@ -356,9 +407,7 @@ def serve(root,cfg,preview='',folder=None,downloads=None):
     app.database=private/'odeslani.db'
     app.secret=master.read_bytes()
     app.proof_key=secrets.token_bytes(32)
-    with sqlite3.connect(app.database) as con:
-        con.execute('CREATE TABLE IF NOT EXISTS reports(receipt TEXT PRIMARY KEY,stamp TEXT,employee TEXT,message_id TEXT,state TEXT,created TEXT)')
-        con.execute("DELETE FROM reports WHERE state='ok' AND created<datetime('now','-24 months')")
+    posta.prepare(app)
     app.data=Stored(private/'klinika.db')
     app.auth=Auth(private/'ucty.db')
     app.secure=bool(tls or preview)
@@ -377,7 +426,11 @@ def serve(root,cfg,preview='',folder=None,downloads=None):
 def main():
     root=Path(__file__).resolve().parent
     cfg=json.loads((root/'nastaveni.json').read_text(encoding='utf-8-sig'))
-    if cfg.get('smtp_host'):cfg['password']=os.environ.get('AMBROZ_SMTP_PASSWORD') or getpass.getpass('Heslo SMTP: ')
+    if cfg.get('smtp_host'):
+        cfg['password']=os.environ.get('AMBROZ_SMTP_PASSWORD') or getpass.getpass('Heslo SMTP: ')
+    elif os.environ.get('GMAIL_APP_PASSWORD'):
+        cfg.update(posta.gmail_config({'ATTENDANCE_FROM':posta.COPY,'ATTENDANCE_CC':posta.COPY,
+            'ATTENDANCE_TO':posta.TO,'GMAIL_APP_PASSWORD':os.environ['GMAIL_APP_PASSWORD']}))
     with serve(root,cfg) as app:
         print('Portál kliniky běží na',app.origin)
         if app.pin:print('Jednorázový kód pro založení správce:',app.pin)
