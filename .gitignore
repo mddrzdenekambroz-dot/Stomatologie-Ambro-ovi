@@ -3,6 +3,11 @@
 *.db*
 *.pem
 *.key
+*.keystore
+*.jks
+*.p12
+*.idsig
+private/
 *.zip
 *.pdf
 !/api/_clinic/navod-gmail.pdf

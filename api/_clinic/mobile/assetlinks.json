@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cz.ambrozdental.portal",
+      "sha256_cert_fingerprints": [
+        "6B:91:59:AC:06:7A:D1:CD:BE:EB:57:49:B4:51:80:27:54:A7:B7:A3:C8:4F:F1:BF:D5:AE:CD:6B:F1:A3:97:5B"
+      ]
+    }
+  }
+]

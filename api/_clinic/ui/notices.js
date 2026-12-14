@@ -105,7 +105,7 @@ const teamNotices=(()=>{
  function invite(s){
   if(active!==s||!s.button||!s.info)return
   by('ntInvite')?.remove()
-  if(!['','#uvod'].includes(location.hash)||!matchMedia('(max-width: 760px), (pointer: coarse)').matches||
+  if(by('mobileOffer')||!['','#uvod'].includes(location.hash)||!matchMedia('(max-width: 760px), (pointer: coarse)').matches||
      !s.info.pushKey||!(s.info.chat||s.info.tasks)||s.info.devices.includes(s.device)||
      read(s.inviteKey)||('Notification' in window&&Notification.permission==='denied'))return
   const bar=s.button.closest('.bar')

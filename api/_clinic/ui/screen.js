@@ -184,6 +184,7 @@ function enter(mode='login',notice='',newTab=false){
   }
   document.querySelector('.access').insertAdjacentHTML('beforeend','<p class="small" style="margin-top:16px;text-align:center">Zkušební provoz · Nezadávejte údaje pacientů.</p>')
  }
+ mobileInstall.entry(reg)
  const entry=bindEntry($('act'),reg)
  if(!reg)$('act').addEventListener('input',e=>{
   if(e.target.name!=='otp')$('loginFactor')?.remove()
@@ -443,6 +444,7 @@ async function render(){
    updateInbox()
    if($('securityStart'))$('securityStart').onclick=()=>securityAction('begin')
    if($('keyTransfer'))$('keyTransfer').onclick=transferFinance
+   mobileInstall.dashboard(user.id)
    if(page==='upozorneni')teamNotices.open()
  }
  window.scrollTo(0,0)
@@ -471,7 +473,10 @@ async function checkSession(){
  else updateInbox()
  }catch{location.replace('/')}
 }
-window.onhashchange=()=>render().catch(e=>{if($('site'))$('site').innerHTML=`<div class="head between"><p>${esc(e.message)}</p>${back}</div>`})
+window.onhashchange=event=>{
+ if(mobileInstall.route(event))return
+ render().catch(e=>{if($('site'))$('site').innerHTML=`<div class="head between"><p>${esc(e.message)}</p>${back}</div>`})
+}
 window.addEventListener('clinic-notice',updateInbox)
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{
  if(e.data!=='notice:open'||!user)return

@@ -3,6 +3,19 @@
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
 
+// Only top-level page loads get a connection error page. No offline copies of clinic data.
+self.addEventListener('fetch',event=>{
+ const request=event.request
+ if(request.mode!=='navigate'||request.method!=='GET')return
+ const url=new URL(request.url)
+ if(url.origin!==self.location.origin||!['/','/index.html','/registrace','/dochazka.html','/vedeni'].includes(url.pathname))return
+ event.respondWith(fetch(request).catch(()=>new Response(
+  '<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stomatologie Ambrožovi</title>'+
+  '<style>body{font:16px/1.6 system-ui;color:#302f2e;background:#f8f6f2;margin:15vh auto;max-width:28rem;padding:1.5rem}h1{font-size:1.6rem}a{display:inline-block;background:#806033;color:white;border-radius:10px;padding:.7rem 1rem;text-decoration:none}</style>'+
+  '<strong>Stomatologie Ambrožovi</strong><h1>Portál není dostupný</h1><p>Zkontrolujte připojení k internetu a načtěte stránku znovu.</p><a href="'+url.pathname+'">Zkusit znovu</a></html>',
+  {status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}})))
+})
+
 // Only known tags can choose a destination. Team content never appears on the lock screen.
 function notice(tag){
  const title='Stomatologie Ambrožovi'

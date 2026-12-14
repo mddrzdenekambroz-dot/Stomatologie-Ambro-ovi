@@ -20,6 +20,14 @@ from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
 
+# Public distribution files are kept outside the operational data snapshot.
+MOBILE_FILES={
+    '/mobil/Ambroz-portal.apk': ('Ambroz-portal.apk','application/vnd.android.package-archive'),
+    '/mobil/Ambroz-portal.apk.sha256': ('Ambroz-portal.apk.sha256','text/plain; charset=utf-8'),
+    '/mobil/qr.png': ('qr.png','image/png'),
+    '/.well-known/assetlinks.json': ('assetlinks.json','application/json'),
+}
+
 # The Windows package has a standalone page. The cloud package uses reviewable
 # text modules and shares the public font faces already bundled in the manager.
 @lru_cache(maxsize=2)
@@ -28,9 +36,10 @@ def homepage(root):
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
     names=('scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','screen')
+           'notices','presence','accounts','assignments','messenger','install','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
+    style+=b'\n'+(root/'ui'/'install.css').read_bytes()
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
             .replace(b'/*PORTAL_CSS*/',style,1)
@@ -237,6 +246,11 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 if token:auth.logout(token)
                 return self.reply({'ok':True},cookie='')
         if not post:
+            if path in MOBILE_FILES:
+                filename,mime=MOBILE_FILES[path]
+                item=root/'mobile'/filename
+                require(item.is_file(),404,'Instalační soubor není dostupný.')
+                return self.reply(item.read_bytes(),mime=mime,filename=filename if filename.endswith('.apk') else None)
             static={'/app.webmanifest':'application/manifest+json','/pwa.js':'application/javascript; charset=utf-8','/znak-192.png':'image/png','/znak-512.png':'image/png'}
             if path in static:return self.reply((root/path[1:]).read_bytes(),mime=static[path])
             if path in ('/','/index.html','/registrace'):return self.page(homepage(root))
@@ -273,6 +287,16 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path=='/api/mobile':
+            if post:
+                self.limit('mobile:'+str(uid),30)
+                require(type(data.get('user')) is int and data['user']==uid,403,'Přihlášený účet se změnil.')
+                require(set(data)=={'user','action'} and data['action']=='seen',400,'Neplatná volba.')
+                if app.data.get(uid,'mobileOffer') is not True:
+                    app.data.put(uid,mobileOffer=True)
+            else:
+                require(urlsplit(self.path).query=='user='+str(uid),403,'Neplatný účet.')
+            return self.reply({'offered':app.data.get(uid,'mobileOffer') is True})
         if path=='/api/notices':
             if post:
                 self.limit('notices:'+str(uid),50)

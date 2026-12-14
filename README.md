@@ -41,3 +41,9 @@ Nové měsíční výkazy používají půlhodinové intervaly. Oběd mezi 12 a 
 ## Omezení pilotu
 
 Používejte pouze testovací údaje. Souběžné změny mají ochranu proti přepsání. Při konfliktu obnovte stránku a změnu zopakujte. Ukládá se jediná šifrovaná kopie stavu, nejvýše 32 MiB před kompresí. Pro skutečný provoz zajistěte databázi, zálohování a posouzení zabezpečení a ochrany osobních údajů. Ekonomika obsahuje ukázkový model. Po konfiguraci SMTP se výkazy z účtů odesílají na skutečné adresy. Automatické objednávky jídel a upozornění v této verzi neběží.
+
+## Mobilní instalace
+
+Odkaz `/#mobil` otevře postup pro telefon i QR kód. Na Androidu 8 a novějším lze nainstalovat podepsaný soubor `/mobil/Ambroz-portal.apk`. Na iPhonu a iPadu otevřete portál v Safari a zvolte Sdílet → Přidat na plochu. Přístup k datům vyžaduje přihlášení a internet. Oznámení se povolují zvlášť. Portál eviduje první zobrazení nabídky u každého účtu, trvalý odkaz zůstává dostupný.
+
+Zdrojový kód pro Android je v adresáři `android`. Při sestavení použijte Android SDK 35 a zkopírujte `api/_clinic/znak-192.png` do `android/res/drawable-xxxhdpi/clinic_icon.png`. Aplikace spouští portál v podporovaném prohlížeči. Pro aktualizaci APK zvyšte versionCode a zachovejte podpisový klíč mimo repozitář i nasazení. Před publikací zkontrolujte podpis, otisk certifikátu v `assetlinks.json`, kontrolní součet APK a adresu portálu v aplikaci i QR kódu.
