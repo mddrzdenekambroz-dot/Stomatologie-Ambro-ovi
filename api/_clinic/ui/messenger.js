@@ -1,11 +1,13 @@
 // Internal conversation data and drafts stay in memory only while this screen is open.
 const messenger=(()=>{
-  let cleanup
+  let cleanup,visit,dirty
   function stop(){
     if(cleanup)cleanup()
     cleanup=null
+    visit=null
+    dirty=null
   }
-  async function open(site,head){
+  async function open(site,head,requested){
     stop()
     const me=user.id
     site.innerHTML=head('Týmový chat','Pro domluvu v týmu. Nesdílejte údaje pacientů ani přístupové údaje.')+`
@@ -21,6 +23,7 @@ const messenger=(()=>{
       </section>`
     const panel=$('chatPanel'),roomList=$('chatRooms'),detail=$('chatDetail'),notice=$('chatNotice')
     const people=new Map(),drafts=new Map(),pending=new Map()
+    dirty=()=>drafts.size>0||pending.size>0
     const base='chat?user='+me
     const clock=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'})
     const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'long',year:'numeric'})
@@ -115,7 +118,12 @@ const messenger=(()=>{
       roomList.scrollTop=previous
       if(focus)roomList.querySelector('[data-chat-room="'+Number(focus)+'"]')?.focus({preventScroll:true})
     }
+    function selection(id){
+      requested=null
+      if(location.hash.startsWith('#chat/')&&location.hash!=='#chat/'+id)history.replaceState(null,'','#chat')
+    }
     function welcome(){
+      if(loaded)selection(null)
       leave()
       panel.classList.remove('msgShow')
       detail.innerHTML=`<div class="msgWelcome">${ic('messages-square')}<h2>Domluva s kolegy</h2>
@@ -125,6 +133,7 @@ const messenger=(()=>{
       if(loaded)drawList()
     }
     function create(group){
+      selection(null)
       leave()
       panel.classList.add('msgShow')
       drawList()
@@ -168,7 +177,10 @@ const messenger=(()=>{
       }
     }
     function select(id){
-      if(!room(id)||thread?.id===id)return
+      if(!room(id))return
+      selection(id)
+      alertText()
+      if(thread?.id===id)return
       if(thread)teamPresence.input(thread.id,false)
       const t=thread={id,messages:[],writable:false,readBusy:false,older:false,seq:0,more:false,forceEnd:false}
       teamPresence.room(id)
@@ -367,6 +379,16 @@ const messenger=(()=>{
         people.clear()
         for(const p of data.people)people.set(p.id,p)
         rooms=data.rooms
+        // Only navigate to rooms present in this user's latest membership list.
+        if(requested){
+          const id=requested
+          requested=null
+          if(room(id)){
+            select(id)
+            if(thread.loaded)end(thread)
+            panel.scrollIntoView({block:'nearest'})
+          }else alertText('Tato konverzace není pro váš účet dostupná.')
+        }
         if(thread&&!room(thread.id))welcome()
         const t=thread
         const r=t&&room(t.id)
@@ -393,8 +415,15 @@ const messenger=(()=>{
     }
     detail.onclick=e=>{if(e.target.closest('[data-chat-back]'))welcome()}
     const unwatch=teamPresence.watch('chat',presenceChanged)
+    visit=id=>{
+      if(!alive())return false
+      requested=id
+      refresh()
+      return true
+    }
     const timer=setInterval(tick,8000)
     document.addEventListener('visibilitychange',tick)
+    window.addEventListener('clinic-notice',tick)
     window.addEventListener('pagehide',stop)
     cleanup=()=>{
       active=false
@@ -404,6 +433,7 @@ const messenger=(()=>{
       typing={}
       clearInterval(timer)
       document.removeEventListener('visibilitychange',tick)
+      window.removeEventListener('clinic-notice',tick)
       window.removeEventListener('pagehide',stop)
       people.clear()
       rooms=[]
@@ -418,5 +448,5 @@ const messenger=(()=>{
     welcome()
     await refresh()
   }
-  return {open,stop}
+  return {open,stop,follow:id=>visit?.(id),hasDraft:()=>!!dirty?.()}
 })()

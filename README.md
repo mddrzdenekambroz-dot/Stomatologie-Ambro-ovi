@@ -22,6 +22,14 @@ Zelená tečka označuje uživatele s portálem v popředí. Při ztrátě spoje
 
 Každý aktivní účet může ve výchozím nastavení zadávat osobní úkoly a psát kolegům. Správce může obě funkce jednotlivě vypnout v Účtech a oprávněních. Osobní úkol a jeho historii vidí pouze zadavatel a řešitel, stav mění řešitel. Obsah chatu je přes portál dostupný jen účastníkům. Zprávy se obnovují při otevřené konverzaci. Konverzace i úkoly se ukládají do databáze kliniky. Nepoužívejte je pro údaje o pacientech nebo hesla.
 
+### Upozornění na zprávy a úkoly
+
+V portálu se upozornění zobrazují automaticky v aktivním okně. Novou zprávu dostanou ostatní oprávnění členové konverzace. U nového úkolu dostane upozornění řešitel. Klepnutí otevře danou konverzaci nebo úkol. Volby pro zprávy a úkoly můžete změnit zvlášť pro portál a pro mobilní oznámení.
+
+Na svém telefonu otevřete zvonek **Upozornění**, zvolte **Povolit na tomto zařízení** a potvrďte žádost prohlížeče. Poté zvolte **Poslat zkušební oznámení**. Na Androidu použijte Chrome. Na iPhonu nebo iPadu s verzí 16.4 a vyšší nejprve v Safari přes nabídku Sdílet přidejte portál na plochu a spusťte ho z ikony. Každý telefon potřebuje vlastní souhlas. Doručení ovlivňuje připojení, systémová oprávnění a režim soustředění.
+
+Mobilní oznámení mají obecný text a chodí i po odhlášení. Na sdíleném zařízení je nezapínejte. V nabídce Upozornění lze odpojit jednotlivé zařízení nebo všechna zařízení účtu. Portál uchovává nejvýše 20 posledních odkazů na události na účet a šifrované odběry. Klíče pro Web Push se automaticky vytvoří při prvním nastavení ve stejném soukromém úložišti jako ostatní data. Pro zprávy a úkoly se o oznámení požádá až po úspěšném uložení. Pokud služba doručení selže, zpráva i úkol zůstávají přístupné v portálu.
+
 ## Docházka a sklad
 
 Gmail posílá jedinou přílohu PDF, kterou server sestavuje z ověřených řádků výkazu. CSV zůstává k samostatnému stažení.

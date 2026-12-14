@@ -100,7 +100,7 @@ def tasks(db,uid,people):
     return list(mine.values())
 
 
-def record_task(db,uid,d,active):
+def record_task(db,uid,d,active,emit):
     action=d.get('action')
     check(action in ('create','update'))
     previous,nonce,signature=replay(db,'assignments',uid,d)
@@ -136,6 +136,8 @@ def record_task(db,uid,d,active):
                    (status or row['status'],at,job))
     db.execute('INSERT INTO team_event(job,author,status,note,at,nonce,signature) VALUES(?,?,?,?,?,?,?)',
                (job,uid,status,note,at,nonce,signature))
+    if emit and action=='create':
+        emit(db,[assignee],'task',job)
     return {'id':job}
 
 
@@ -159,7 +161,7 @@ def room_list(db,uid):
     return result
 
 
-def conversation(db,uid,d,post,people,active):
+def conversation(db,uid,d,post,people,active,emit):
     if post and d.get('action')=='create':
         check(set(d)<={'user','action','title','members'})
         invited=d.get('members')
@@ -205,10 +207,12 @@ def conversation(db,uid,d,post,people,active):
     message=text(d['text'],2000,multi=True)
     mid=db.execute('INSERT INTO team_message(room,author,text,at,nonce,signature) VALUES(?,?,?,?,?,?)',
                    (room,uid,message,now(),nonce,signature)).lastrowid
+    if emit:
+        emit(db,[i for i in group if i!=uid and i in active],'chat',room)
     return {'id':mid}
 
 
-def handle(store,auth,uid,area,fields,post):
+def handle(store,auth,uid,area,fields,post,emit=None):
     check(number(fields.get('user'))==uid,'Účet se změnil. Obnovte stránku.',403)
     people={u['id']:u for u in auth.users()}
     check(uid in people and visible(people[uid],area),DENIED,403)
@@ -234,9 +238,9 @@ def handle(store,auth,uid,area,fields,post):
             size=db.execute('PRAGMA page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]
             check(size < 20*1024*1024,'Prostor pro týmová data je plný. Kontaktujte správce.',507)
         if area=='chat' and (post or 'room' in fields):
-            return conversation(db,uid,fields,post,people,active)
+            return conversation(db,uid,fields,post,people,active,emit)
         if area=='assignments' and post:
-            return record_task(db,uid,fields,active)
+            return record_task(db,uid,fields,active,emit)
         check(not post and set(fields)=={'user'})
         result=dict(me=uid,people=[person(u) for i,u in people.items() if i in active])
         if area=='assignments':

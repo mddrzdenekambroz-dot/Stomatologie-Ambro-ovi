@@ -17,7 +17,7 @@ recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/assignments','/api/chat','/api/inbox','/api/presence',
-    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/vedeni','/dochazka.html'))
+    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html'))
 
 def verify_storage(snapshot, digest, supplied):
     """Pre-activation check, restricted to a separate private, non-account object."""
@@ -139,6 +139,8 @@ class handler(portal.ClinicHandler):
                 app.auth=portal.Auth(snapshot.folder/'ucty.db')
                 app.data=portal.Stored(snapshot.folder/'klinika.db')
                 if self.route=='/api/presence':app.live=portal.presence.Cloud(snapshot)
+                if self.route=='/api/notices' or (self.command=='POST' and self.route in ('/api/chat','/api/assignments')):
+                    portal.notices.configure(app,snapshot.folder)
                 if os.environ.get('VERCEL_ENV')=='production':
                     app.cfg=portal.posta.gmail_config(os.environ)
                 app.database=snapshot.folder/'odeslani.db'

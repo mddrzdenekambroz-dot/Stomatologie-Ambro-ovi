@@ -1,9 +1,11 @@
 // All task data and drafts stay in the current signed-in view.
 const assignments=(()=>{
-  let cleanup=null
+  let cleanup=null,visit=null,dirty=null
   function stop(){
     if(cleanup)cleanup()
     cleanup=null
+    visit=null
+    dirty=null
   }
   const statusNames={new:'Nový',rejected:'Zamítnuto',working:'Pracuje se',done:'Hotovo'}
   const statusKeys=Object.keys(statusNames)
@@ -32,7 +34,7 @@ const assignments=(()=>{
           ${e.note?`<p>${esc(e.note)}</p>`:''}</li>`
       }).join('')}</ol></section>`
   }
-  function open(site,head){
+  function open(site,head,requested){
     stop()
     const me=user.id
     site.innerHTML=head('Úkolníček','Úkoly mezi kolegy a společné poznámky k jejich řešení.')+`
@@ -62,6 +64,7 @@ const assignments=(()=>{
     const refresh=$('asRefresh'),create=$('asCreate'),error=$('asError')
     const tabs=[...board.querySelectorAll('[data-as-box]')]
     const notes=new Map(),requests=new Map()
+    dirty=()=>notes.size>0||requests.size>0
     let alive=true,busy=false,loading=false,generation=0,box='in',selected=null,data=null
     const current=()=>alive&&board.isConnected&&user?.id===me
     const taskById=id=>data?.tasks.find(t=>t.id===id)
@@ -170,6 +173,8 @@ const assignments=(()=>{
     }
     function choose(id){
       if(busy)return
+      requested=null
+      if(location.hash.startsWith('#ukolnicek/')&&location.hash!=='#ukolnicek/'+id)history.replaceState(null,'','#ukolnicek')
       selected=id
       drawList()
       drawPanel()
@@ -177,7 +182,7 @@ const assignments=(()=>{
       if(window.matchMedia('(max-width:760px)').matches)board.scrollIntoView({block:'start'})
     }
     async function refreshData(manual=false){
-      if(!current()||busy||loading)return
+      if(!current()||busy||(loading&&!requested))return
       const seq=++generation
       loading=true
       refresh.disabled=true
@@ -192,6 +197,20 @@ const assignments=(()=>{
         const changed=first||JSON.stringify(data)!==JSON.stringify(result)
         data=result
         create.disabled=false
+        if(requested){
+          const task=taskById(requested)
+          requested=null
+          if(!task)error.textContent='Tento úkol není pro váš účet dostupný.'
+          else{
+            box=task.assignee===me?'in':'out'
+            filter.value=''
+            if(selected!==task.id){
+              choose(task.id)
+              return
+            }
+            panel.scrollIntoView({block:'nearest'})
+          }
+        }
         if(changed||manual){
           const next=taskById(selected)
           const focused=panel.contains(document.activeElement)?document.activeElement:null
@@ -283,15 +302,23 @@ const assignments=(()=>{
     }
     create.onclick=()=>choose('create')
     refresh.onclick=()=>refreshData(true)
+    visit=id=>{
+      if(!current())return false
+      requested=id
+      refreshData()
+      return true
+    }
     const poll=()=>{if(!document.hidden)refreshData()}
     const timer=setInterval(poll,20000)
     document.addEventListener('visibilitychange',poll)
+    window.addEventListener('clinic-notice',poll)
     window.addEventListener('pagehide',stop)
     cleanup=()=>{
       alive=false
       generation++
       clearInterval(timer)
       document.removeEventListener('visibilitychange',poll)
+      window.removeEventListener('clinic-notice',poll)
       window.removeEventListener('pagehide',stop)
       notes.clear()
       requests.clear()
@@ -300,5 +327,5 @@ const assignments=(()=>{
     }
     return refreshData()
   }
-  return {open,stop}
+  return {open,stop,follow:id=>visit?.(id),hasDraft:()=>!!dirty?.()}
 })()

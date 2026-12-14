@@ -15,6 +15,7 @@ import posta
 import prices
 import collaboration
 import presence
+import notices
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
@@ -27,13 +28,23 @@ def homepage(root):
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
     names=('scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'presence','accounts','assignments','messenger','screen')
+           'notices','presence','accounts','assignments','messenger','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
-    style=(root/'ui'/'portal.css').read_bytes()
+    style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
             .replace(b'/*PORTAL_CSS*/',style,1)
             .replace(b'/*PORTAL_FONTS*/',b'\n'.join(faces),1))
+
+@lru_cache(maxsize=4)
+def workspace_page(root, name):
+    """Keep the attendance and management forms intact while sharing the portal's live client."""
+    src=(root/name).read_text(encoding='utf-8')
+    start=src.index('const teamPresence=(()=>{')
+    end=src.index('\n})();',start)+len('\n})();')
+    client='\n;\n'.join((root/'ui'/f).read_text(encoding='utf-8') for f in ('notices.js','presence.js'))
+    style=(root/'ui'/'notices.css').read_text(encoding='utf-8')
+    return (src[:start]+client+src[end:]).replace('</head>','<style>'+style+'</style></head>',1)
 
 MODULES = set(SECTIONS)
 SEED = 'const profileSeed={"id":"custom","name":"","role":""};'
@@ -79,6 +90,17 @@ class ClinicHandler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(20)
     def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
+        # On Vercel the adapter commits the encrypted snapshot before reaching here.
+        pending=getattr(self,'team_delivery',None)
+        if pending and 200<=status<300:
+            self.team_delivery=None
+            try:
+                gone=notices.deliver(self.server,pending)
+                if gone and getattr(self,'snapshot',None):
+                    self.snapshot.commit()
+            except Exception:
+                # Delivery / cleanup errors must never invalidate a durable message or task.
+                print('Portal: team notification delivery incomplete',flush=True)
         data=obj if isinstance(obj,bytes) else (obj if isinstance(obj,str) else js(obj)).encode()
         self.send_response(status)
         self.send_header('Cache-Control','private, no-store, max-age=0')
@@ -170,6 +192,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
             self.save_auth_limit=True
             raise
     def dispatch(self,post):
+        self.team_delivery=None
         app=self.server
         root=app.root
         auth=app.auth
@@ -250,11 +273,27 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path=='/api/notices':
+            if post:
+                self.limit('notices:'+str(uid),50)
+                if data.get('action')=='test':self.limit('notice-trial:'+str(uid),5)
+                fields=data
+            else:
+                require(urlsplit(self.path).query=='user='+str(uid),403,'Neplatný účet.')
+                fields={'user':uid}
+            try:
+                result=notices.handle(app,user,fields,post)
+            except collaboration.Rejected as exc:
+                raise RequestError(exc.status,str(exc)) from None
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            return self.reply(result)
         if path=='/api/presence':
             require(post,405)
             self.limit('presence:'+str(uid),600)
             try:
                 status=presence.handle(app,token,user,data)
+                if data['visible']:
+                    status['notices']=notices.feed(app,user)
             except collaboration.Rejected as exc:
                 raise RequestError(exc.status,str(exc)) from None
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
@@ -271,10 +310,14 @@ class ClinicHandler(BaseHTTPRequestHandler):
                             for values in parts.values()),400,'Neplatný výběr.')
                 fields={key:int(value[0]) for key,value in parts.items()}
             try:
-                result=collaboration.handle(app.data,auth,uid,feature,fields,post)
+                pending=[]
+                def emit(db, recipients, kind, target):
+                    notices.queue(db,recipients,kind,target,pending)
+                result=collaboration.handle(app.data,auth,uid,feature,fields,post,emit)
             except collaboration.Rejected as exc:
                 raise RequestError(exc.status,str(exc)) from None
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            self.team_delivery=pending
             return self.reply(result)
         if post and path=='/api/price':
             require(admin)
@@ -347,14 +390,14 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 require(admin)
                 db,revision=access.manager(app.data,uid)
                 payload={'id':uid,'name':user['name'],'db':db,'revision':revision}
-                src=(root/'vedeni.html').read_text(encoding='utf-8')
+                src=workspace_page(root,'vedeni.html')
                 return self.page(src.replace('/*CLINIC_STATE*/null',js(payload),1))
             if path=='/dochazka.html':
                 require(can('attendance'))
                 can_send=can('submit') and (not getattr(app,'online',False) or bool(app.cfg.get('smtp_host')))
                 person={'id':'ucet-'+str(uid),'name':user['name'],'role':user['role'],'portal':True,
                         'canSend':can_send,'store':app.data.get(uid,'draft')}
-                src=(root/'formular.html').read_text(encoding='utf-8')
+                src=workspace_page(root,'formular.html')
                 if not can_send:
                     src=src.replace(posta.TO,'').replace(posta.COPY,'')
                 elif app.cfg.get('smtp_host'):
@@ -484,6 +527,8 @@ def serve(root,cfg,preview='',folder=None,downloads=None):
     app.origin=preview or ('https://' if tls else 'http://')+host+port
     app.pin=None if app.auth.ready() or preview else secrets.token_hex(6).upper()
     app.lunch=Lunch(private,app)
+    app.notice_push=app.lunch.push
+    app.notice_box=app.lunch.box
     return app
 
 def main():

@@ -42,7 +42,7 @@ const teamPresence=(()=>{
   const controller=new AbortController()
   requests.add(controller)
   const cancel=setTimeout(()=>controller.abort(),6000)
-  let delay=mode==='chat'?(activeRoom?1550:3000):mode==='ping'?23000:8500
+  let delay=mode==='chat'?(activeRoom?1550:3000):4500
   try{
    const res=await fetch('/api/presence',{method:'POST',credentials:'same-origin',cache:'no-store',
     redirect:'error',keepalive:!shown,signal:controller.signal,
@@ -53,6 +53,7 @@ const teamPresence=(()=>{
     throw Error()
    }
    const state=await res.json()
+   if(pending===data.seq&&shown&&visible()&&state.notices)teamNotices.receive(state.notices)
    if(!state.available)throw Error()
    if(pending!==data.seq||mode!==data.mode||!shown||!visible())return
    clearTimeout(expiry)
@@ -96,6 +97,7 @@ const teamPresence=(()=>{
   }else schedule()
  }
  function stop(){
+  teamNotices.stop()
   uid=0
   pending=0
   queued=false
@@ -117,6 +119,7 @@ const teamPresence=(()=>{
    window.addEventListener('storage',e=>{if(e.key==='clinic-logout')stop()})
   }
   uid=id
+  teamNotices.start(id)
   schedule()
  }
  function marker(id){

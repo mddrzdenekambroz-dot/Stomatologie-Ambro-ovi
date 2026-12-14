@@ -1,0 +1,48 @@
+#ntStack,#ntInvite,#ntDialog{font:14px/1.5 Inter,Arial,sans-serif;letter-spacing:-.012em;color:#302f2e}
+#ntStack *,#ntInvite *,#ntDialog *{box-sizing:border-box}
+#ntDialog [hidden]{display:none!important}
+#ntDialog{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #e6dfd3;border-radius:20px;box-shadow:0 18px 70px #38290528;background:#fff;padding:22px;overflow-wrap:anywhere}
+#ntDialog::backdrop{background:#18161373}
+#ntDialog .ntHeader,#ntInvite,#ntStack .ntToast{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#ntDialog h2,#ntDialog h3{margin:0;color:#302f2e;line-height:1.2;font-family:Manrope,Inter,Arial,sans-serif;font-weight:760;letter-spacing:-.035em}
+#ntDialog h2{font-size:22px}
+#ntDialog h3{font-size:16px}
+#ntDialog p{margin:8px 0 0;font-size:12px;color:#625f59;line-height:1.55}
+#ntDialog button,#ntInvite button,#ntStack button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 12px;border:1px solid #ded5c7;border-radius:10px;font:620 13px/1.35 Inter,Arial,sans-serif;color:#443825;background:white;cursor:pointer}
+#ntDialog button:hover,#ntInvite button:hover,#ntStack button:hover{background:#f4efe5}
+#ntDialog button:disabled{opacity:.5;cursor:default}
+#ntDialog button.primary{background:#806033;border-color:#806033;color:white}
+#ntDialog button.primary:hover{background:#6e522c}
+#ntDialog button.ntClose,#ntStack button,#ntInvite button.ntClose{width:38px;min-height:38px;flex:none;font-size:21px;padding:0}
+#ntDialog #ntStatus:not(:empty){margin:12px 0;background:#f6f3eb;padding:10px 12px;border-radius:10px;font-size:13px;color:#5a472d}
+#ntDialog #ntStatus.ntError{background:#fbf0ee;color:#863a32}
+#ntDialog #ntPrefs{margin:12px 0 0;display:block}
+#ntDialog .ntGrid{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));align-items:center;font-size:13px}
+#ntDialog .ntGrid strong{color:#675d50;font-size:12px;text-align:center;padding:6px 0}
+#ntDialog .ntRow{display:grid;grid-template-columns:inherit;grid-column:1/-1;align-items:center;border-top:1px solid #eee8dd}
+#ntDialog .ntRow label{display:flex;align-items:center;justify-content:center;min-height:46px;cursor:pointer}
+#ntDialog input[type=checkbox]{width:19px;height:19px;padding:0;accent-color:#816334;cursor:pointer}
+#ntDialog #ntSave{margin-top:8px}
+#ntDialog #ntDevice{padding-top:16px;margin-top:16px;border-top:1px solid #e6dfd3}
+#ntDialog .ntButtons{margin-top:12px;display:flex;flex-wrap:wrap;gap:7px}
+#ntDialog details{margin-top:12px}
+#ntDialog summary{cursor:pointer;color:#735426;font-size:13px;font-weight:640}
+#ntDialog summary:hover{text-decoration:underline}
+#ntInvite{background:#f6efe3;border:1px solid #e4d7bf;border-radius:12px;width:93%;max-width:1110px;margin:12px auto 0;padding:3px}
+#ntInvite button{color:#694d25;background:transparent;border:0}
+#ntInvite button.ntOffer{text-align:left;gap:8px;padding:8px 5px 8px 10px}
+#ntStack{position:fixed;z-index:21000;top:max(15px,env(safe-area-inset-top));right:max(15px,env(safe-area-inset-right));width:min(340px,calc(100vw - 30px));display:grid;gap:10px;pointer-events:none}
+#ntStack .ntToast{pointer-events:auto;background:#fff;border:1px solid #e3d6c3;border-inline-start:4px solid #a68554;border-radius:14px;box-shadow:0 7px 28px #33281124;padding-inline-end:8px;overflow:hidden}
+#ntStack .ntToast a{display:grid;gap:2px;flex:1;min-width:0;padding:14px 0 14px 16px;font-weight:620;color:#302f2e;text-decoration:none}
+#ntStack .ntToast strong{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+#ntStack .ntToast span{font-size:12px;color:#78592e}
+#ntStack .ntToast a:hover span{text-decoration:underline}
+#ntDialog :focus-visible,#ntInvite :focus-visible,#ntStack :focus-visible{outline:2px solid #a68554;outline-offset:1px}
+#ntStack a:focus-visible{outline-offset:-3px}
+@media(max-width:480px){
+ #ntDialog{padding:16px}
+ #ntDialog .ntGrid{font-size:12px}
+ #ntDialog .ntGrid strong{font-size:11px}
+ #ntDialog .ntButtons button,#ntDialog #ntSave{width:100%}
+}
+@media print{#ntInvite,#ntDialog,#ntStack{display:none!important}}

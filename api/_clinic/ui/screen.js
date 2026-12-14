@@ -16,6 +16,11 @@ const modules={
  project:['Rozšíření kliniky','Přípravy a milníky pro rok 2028.','building-2']
 }
 let state,user,flashId,users=[],page='',busy=false
+function noticeTarget(){
+ const match=/^#(chat|ukolnicek)\/([1-9]\d{0,15})$/.exec(location.hash)
+ if(match&&Number.isSafeInteger(Number(match[2])))return {page:match[1],id:Number(match[2])}
+ return null
+}
 function flash(t){$('flash').textContent=t;clearTimeout(flashId);flashId=setTimeout(()=>$('flash').textContent='',4500)}
 async function call(path,body){
  let res
@@ -233,7 +238,7 @@ function enter(mode='login',notice='',newTab=false){
     return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
    }
    if(fresh.user.admin&&location.pathname==='/vedeni'&&location.hash==='#sklad')location.reload()
-   else if(location.pathname==='/'&&['#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash))location.reload()
+   else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
    else location.replace('/')
   }finally{if(submit.isConnected)submit.innerHTML=initial}
  })
@@ -356,11 +361,11 @@ function tile(url,title,subtitle,icon,primary=false){
  return `<a class="tile ${primary?'main':''}" href="${url}"><div class="between"><span class="symbol">${ic(icon)}</span>${ic('arrow-up-right')}</div><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div></a>`
 }
 function shell(){
- teamPresence.start(user.id)
- $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button id="accountSecurity">${ic('shield-check')}Zabezpečení</button><button id="logout">${ic('log-out')}Odhlásit se</button></div></div></div>
+ $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button id="noticeSettings" type="button" aria-label="Upozornění" title="Upozornění">${ic('bell')}<span>Upozornění</span></button><button id="accountSecurity">${ic('shield-check')}Zabezpečení</button><button id="logout">${ic('log-out')}Odhlásit se</button></div></div></div>
  <main id="site"></main>`
  $('accountSecurity').onclick=securityMenu
  $('logout').onclick=logout
+ teamPresence.start(user.id)
 }
 const back=`<a href="#uvod" class="btn">${ic('arrow-left')} Zpět na portál</a>`
 async function updateInbox(){
@@ -382,6 +387,14 @@ async function updateInbox(){
 let releasePresence
 async function render(){
  if(!user)return
+ const target=noticeTarget()
+ const hash=location.hash
+ const enabled=key=>user.admin||!user.permissions.includes('no_'+key)
+ // Reuse a mounted conversation or task view so switching via a notice keeps drafts.
+ if(target?.page===page){
+  if(page==='chat'&&enabled('chat')&&messenger.follow(target.id))return
+  if(page==='ukolnicek'&&enabled('assignments')&&assignments.follow(target.id))return
+ }
  assignments.stop()
  messenger.stop()
  releasePresence?.()
@@ -389,16 +402,19 @@ async function render(){
  clearTimeout(flashId)
  $('flash').textContent=''
  $('dlg').close()
- page=location.hash.slice(1)
+ page=target?.page||hash.slice(1)
  const can=key=>user.admin||user.permissions.includes(key)
- const enabled=key=>user.admin||!user.permissions.includes('no_'+key)
  const head=(title,desc)=>`<div class="head between"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${back}</div>`
  const site=$('site')
  window.scrollTo(0,0)
  if(page==='ucty'&&user.admin)releasePresence=teamPresence.watch('accounts',teamPresence.paint)
  if(page==='ukolnicek'&&enabled('assignments'))releasePresence=teamPresence.watch('assignments',teamPresence.paint)
- if(page==='chat'&&enabled('chat'))return messenger.open(site,head)
- if(page==='ukolnicek'&&enabled('assignments'))return assignments.open(site,head)
+ if(page==='chat'&&enabled('chat'))return messenger.open(site,head,target?.id)
+ if(page==='ukolnicek'&&enabled('assignments'))return assignments.open(site,head,target?.id)
+ if(target){
+  site.innerHTML=head('Upozornění není dostupné','Tento účet nemá k dané části portálu přístup.')
+  return
+ }
  if(page==='obedy'){await meals.open();return}
  if(page==='vykazy'&&user.admin){await reportOverview(site,head);return}
  if(page==='ucty'&&user.admin){
@@ -407,7 +423,7 @@ async function render(){
    await workArea.open(page,site,head)
  }else{
    const pending=user.admin?(await call('users')).users.filter(u=>u.status==='pending').length:0
-   if(page!==location.hash.slice(1))return
+   if(hash!==location.hash)return
    const cards=[]
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
@@ -427,6 +443,7 @@ async function render(){
    updateInbox()
    if($('securityStart'))$('securityStart').onclick=()=>securityAction('begin')
    if($('keyTransfer'))$('keyTransfer').onclick=transferFinance
+   if(page==='upozorneni')teamNotices.open()
  }
  window.scrollTo(0,0)
 }
@@ -455,10 +472,16 @@ async function checkSession(){
  }catch{location.replace('/')}
 }
 window.onhashchange=()=>render().catch(e=>{if($('site'))$('site').innerHTML=`<div class="head between"><p>${esc(e.message)}</p>${back}</div>`})
-window.addEventListener('pagehide',()=>{assignments.stop();messenger.stop()})
+window.addEventListener('clinic-notice',updateInbox)
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{
+ if(e.data!=='notice:open'||!user)return
+ if(location.hash==='#upozorneni')teamNotices.open()
+ else if(noticeTarget())window.dispatchEvent(new Event('hashchange'))
+})
+window.addEventListener('pagehide',()=>{teamNotices.stop();assignments.stop();messenger.stop()})
 document.addEventListener('visibilitychange',checkSession)
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user)location.replace('/')})
+window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user){teamNotices.stop();location.replace('/')}})
 setInterval(checkSession,30000)
 init()
 

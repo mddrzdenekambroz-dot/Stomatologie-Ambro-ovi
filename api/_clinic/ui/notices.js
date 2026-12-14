@@ -1,0 +1,326 @@
+// Server events contain only an increasing ID, a type and the destination ID.
+// Keep the cursor per account. Never persist message content or push credentials here.
+const teamNotices=(()=>{
+ const by=id=>document.getElementById(id)
+ const fields=['inAppChat','inAppTask','pushChat','pushTask']
+ const supported=()=>window.isSecureContext&&'serviceWorker' in navigator&&'Notification' in window&&'PushManager' in window
+ const valid=n=>Number.isSafeInteger(n)&&n>0
+ const read=key=>{try{return localStorage.getItem(key)}catch{return null}}
+ const save=(key,value)=>{try{localStorage.setItem(key,String(value))}catch{}}
+ const idFor=async endpoint=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(endpoint))),n=>n.toString(16).padStart(2,'0')).join('')
+ const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/').padEnd(4*Math.ceil(s.length/4),'=')),c=>c.charCodeAt(0))
+ let active=null
+ function toast(event){
+  const chat=event.kind==='chat'
+  const stack=by('ntStack')
+  if(!stack)return
+  const card=document.createElement('div')
+  card.className='ntToast'
+  const link=document.createElement('a')
+  link.href='/#'+(chat?'chat':'ukolnicek')+'/'+event.target
+  link.rel='noopener'
+  const title=document.createElement('strong')
+  title.textContent=chat?'Nová zpráva v chatu':'Máte nový úkol'
+  const hint=document.createElement('span')
+  hint.textContent=chat?'Otevřít konverzaci →':'Zobrazit úkol →'
+  link.append(title,hint)
+  const dismiss=document.createElement('button')
+  dismiss.type='button'
+  dismiss.setAttribute('aria-label','Zavřít upozornění')
+  dismiss.textContent='×'
+  let timer
+  function remove(){clearTimeout(timer);card.remove()}
+  function schedule(){clearTimeout(timer);timer=setTimeout(remove,7000)}
+  dismiss.onclick=remove
+  link.onclick=e=>{
+   const external=location.pathname!=='/'||
+    (chat&&typeof assignments!=='undefined'&&assignments.hasDraft())||
+    (!chat&&typeof messenger!=='undefined'&&messenger.hasDraft())||
+    !!document.querySelector('#chatCreate input:checked,#chatCreate input[name=title]:valid:not(:placeholder-shown)')
+   if(external)link.target='_blank'
+   else if(location.hash===link.hash){
+    e.preventDefault()
+    window.dispatchEvent(new Event('hashchange'))
+   }
+   remove()
+  }
+  card.onmouseenter=card.onfocusin=()=>clearTimeout(timer)
+  card.onmouseleave=card.onfocusout=schedule
+  card.append(link,dismiss)
+  stack.append(card)
+  while(stack.children.length>3)stack.firstElementChild.remove()
+  schedule()
+ }
+ function receive(alerts){
+  const s=active
+  if(!s||!Array.isArray(alerts?.events))return
+  const events=alerts.events.filter(e=>valid(e?.id)&&valid(e.target)&&(e.kind==='chat'||e.kind==='task')).sort((a,b)=>a.id-b.id)
+  const stored=read(s.cursorKey)
+  const previous=Math.max(s.last||0,Number(stored)||0)
+  const end=Math.max(previous,events.at(-1)?.id||0)
+  const initial=s.last===null&&stored===null
+  if(document.hidden&&!initial)return
+  s.last=end
+  if(stored!==String(end))save(s.cursorKey,end)
+  if(initial||end===previous)return
+  const batch=new Map()
+  for(const event of events){
+   if(event.id<=previous)continue
+   const chat=event.kind==='chat'
+   if(chat?!alerts.chat:!alerts.tasks)continue
+   if(alerts.prefs?.[chat?'inAppChat':'inAppTask']!==true)continue
+   batch.set(event.kind+'-'+event.target,event)
+  }
+  for(const event of batch.values())toast(event)
+  window.dispatchEvent(new Event('clinic-notice'))
+ }
+ function stop(){
+  const s=active
+  if(!s)return
+  active=null
+  s.controller.abort()
+  if(s.button)s.button.onclick=null
+  for(const id of ['ntStack','ntInvite','ntDialog'])by(id)?.remove()
+ }
+ function start(uid){
+  if(!valid(uid))return
+  if(active?.uid===uid)return
+  stop()
+  const s=active={uid,last:null,button:by('noticeSettings'),controller:new AbortController(),
+   cursorKey:'clinic-notices-seen-'+uid,inviteKey:'clinic-notices-hint-'+uid,device:'',busy:false}
+  const area=document.createElement('div')
+  area.id='ntStack'
+  area.setAttribute('aria-live','polite')
+  area.setAttribute('aria-relevant','additions')
+  document.body.append(area)
+  const options={signal:s.controller.signal}
+  window.addEventListener('storage',e=>{if(e.key==='clinic-logout')stop()},options)
+  window.addEventListener('pagehide',stop,options)
+  if(s.button){
+   s.button.onclick=open
+   window.addEventListener('hashchange',()=>invite(s),options)
+  }
+  load(s).then(()=>invite(s)).catch(()=>{})
+ }
+ function invite(s){
+  if(active!==s||!s.button||!s.info)return
+  by('ntInvite')?.remove()
+  if(!['','#uvod'].includes(location.hash)||!matchMedia('(max-width: 760px), (pointer: coarse)').matches||
+     !s.info.pushKey||!(s.info.chat||s.info.tasks)||s.info.devices.includes(s.device)||
+     read(s.inviteKey)||('Notification' in window&&Notification.permission==='denied'))return
+  const bar=s.button.closest('.bar')
+  if(!bar)return
+  const banner=document.createElement('aside')
+  banner.id='ntInvite'
+  banner.innerHTML='<button type="button" class="ntOffer">Nastavit upozornění v telefonu <span aria-hidden="true">→</span></button><button type="button" class="ntClose" aria-label="Skrýt nabídku upozornění">×</button>'
+  banner.querySelector('.ntOffer').onclick=open
+  banner.querySelector('.ntClose').onclick=()=>{save(s.inviteKey,1);banner.remove()}
+  bar.after(banner)
+ }
+ async function request(s,action,params={}){
+  const opts={credentials:'same-origin',cache:'no-store',redirect:'error',signal:s.controller.signal}
+  if(action){
+   opts.method='POST'
+   opts.headers={'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''}
+   opts.body=JSON.stringify({user:s.uid,action,...params})
+  }
+  const res=await fetch('/api/notices'+(action?'':'?user='+s.uid),opts)
+  if(res.status===401){stop();return}
+  if(!res.ok){
+   const data=await res.json().catch(()=>null)
+   throw Error(typeof data?.error==='string'?data.error:'Nastavení se nepodařilo uložit. Zkuste to znovu.')
+  }
+  const data=await res.json()
+  if(active!==s)return
+  s.info=data
+  receive(data)
+  return data
+ }
+ async function load(s){
+  if(s.pending)return s.pending
+  s.pending=(async()=>{
+   const info=await request(s)
+   if(active===s&&info?.needsSetup&&!info.pushKey){
+    try{await request(s,'prepare')}
+    catch{
+     if(active===s)await request(s).catch(()=>{})
+    }
+   }
+   if(!s.button||active!==s||!supported())return
+   s.device=''
+   try{
+    const registration=await navigator.serviceWorker.getRegistration('/')
+    const sub=await registration?.pushManager.getSubscription()
+    if(sub)s.device=await idFor(sub.endpoint)
+   }catch{}
+  })()
+  try{await s.pending}finally{s.pending=null}
+ }
+ function status(msg,bad=false){
+  const line=by('ntStatus')
+  if(!line)return
+  line.classList.toggle('ntError',bad)
+  line.textContent=msg
+ }
+ async function open(){
+  const s=active
+  if(!s||!s.button||by('ntDialog')?.open)return
+  save(s.inviteKey,1)
+  by('ntInvite')?.remove()
+  const dlg=document.createElement('dialog')
+  dlg.id='ntDialog'
+  dlg.setAttribute('aria-labelledby','ntHeading')
+  dlg.innerHTML=`
+   <div class="ntHeader"><h2 id="ntHeading">Upozornění</h2><button class="ntClose" type="button" aria-label="Zavřít nastavení">×</button></div>
+   <div id="ntStatus" role="status" aria-live="polite">Načítám nastavení…</div>
+   <form id="ntPrefs" hidden>
+    <div class="ntGrid">
+     <span></span><strong>V portálu</strong><strong>V telefonu</strong>
+     <div id="ntChat" class="ntRow"><b>Zprávy v chatu</b>
+      <label><input type="checkbox" name="inAppChat" aria-label="Zprávy v chatu v portálu"></label>
+      <label><input type="checkbox" name="pushChat" aria-label="Zprávy v chatu v telefonu"></label>
+     </div>
+     <div id="ntTask" class="ntRow"><b>Nové úkoly</b>
+      <label><input type="checkbox" name="inAppTask" aria-label="Nové úkoly v portálu"></label>
+      <label><input type="checkbox" name="pushTask" aria-label="Nové úkoly v telefonu"></label>
+     </div>
+    </div>
+    <button id="ntSave" type="submit" class="primary" disabled>Uložit nastavení</button>
+    <p>Volby platí pro celý váš účet. Upozornění v portálu se zobrazují, když ho máte otevřený.</p>
+   </form>
+   <section id="ntDevice" hidden>
+    <h3>Toto zařízení</h3>
+    <p id="ntDeviceInfo"></p>
+    <div class="ntButtons">
+     <button id="ntConnect" class="primary" type="button">Povolit na tomto zařízení</button>
+     <button id="ntTest" type="button">Poslat zkušební oznámení</button>
+     <button id="ntDisconnect" type="button">Odpojit zařízení</button>
+     <button id="ntDisconnectAll" type="button">Odpojit všechna zařízení</button>
+    </div>
+    <p>Na zamčené obrazovce se nezobrazí text zprávy ani obsah úkolu. Připojujte jen své osobní zařízení.</p>
+    <details>
+     <summary>Jak povolit oznámení v telefonu</summary>
+     <p><b>Android</b> · Otevřete portál v Chromu. Klepněte na „Povolit na tomto zařízení“ a potvrďte žádost prohlížeče.</p>
+     <p><b>iPhone a iPad</b> · Od verze 16.4 otevřete portál v Safari. V nabídce Sdílet zvolte Přidat na plochu. Portál pak spusťte z nové ikony, přihlaste se a povolte oznámení.</p>
+     <p>Pokud jste oznámení dříve zamítli, povolte je v nastavení webu a telefonu a znovu otevřete tuto nabídku.</p>
+    </details>
+   </section>
+   <button id="ntRetry" type="button" hidden>Načíst znovu</button>`
+  document.body.append(dlg)
+  dlg.querySelector('.ntClose').onclick=()=>dlg.close()
+  dlg.onclose=()=>dlg.remove()
+  dlg.showModal()
+  by('ntPrefs').oninput=()=>controls(s)
+  by('ntPrefs').onsubmit=e=>{e.preventDefault();act(s,'settings')}
+  by('ntConnect').onclick=()=>act(s,'subscribe')
+  by('ntDisconnect').onclick=()=>act(s,'unsubscribe')
+  by('ntDisconnectAll').onclick=()=>act(s,'disconnectAll')
+  by('ntTest').onclick=()=>act(s,'test')
+  by('ntRetry').onclick=()=>{dlg.remove();open()}
+  try{
+   await load(s)
+   if(active===s&&dlg.open){status('');paint(s)}
+  }catch{
+   if(active===s&&dlg.open){status('Nastavení se nepodařilo načíst. Zkontrolujte připojení.',true);by('ntRetry').hidden=false}
+  }
+ }
+ function choices(){
+  const form=by('ntPrefs')
+  return Object.fromEntries(fields.map(k=>[k,form.elements[k].checked]))
+ }
+ function controls(s){
+  const v=s.info,p=choices()
+  const changed=fields.some(k=>v.prefs[k]!==p[k])
+  for(const key of fields){
+   by('ntPrefs').elements[key].disabled=s.busy||(key.startsWith('push')&&!v.devices.length)
+  }
+  by('ntSave').disabled=s.busy||!changed
+  for(const btn of by('ntDevice').querySelectorAll('button'))btn.disabled=s.busy||changed
+ }
+ function paint(s){
+  const v=s.info
+  const allowed=v.chat||v.tasks
+  by('ntPrefs').hidden=!allowed
+  by('ntChat').hidden=!v.chat
+  by('ntTask').hidden=!v.tasks
+  for(const k of fields)by('ntPrefs').elements[k].checked=!!v.prefs[k]
+  const n=v.devices.length
+  const known=n>0&&v.devices.includes(s.device)
+  const capable=supported()
+  const denied=capable&&Notification.permission==='denied'
+  const connected=known&&capable&&Notification.permission==='granted'
+  if(!allowed)status('Váš účet nemá přístup k chatu ani k úkolníčku.')
+  by('ntDevice').hidden=!allowed&&!n
+  by('ntConnect').hidden=!allowed||!v.pushKey||!capable||denied||connected
+  by('ntDisconnect').hidden=!known
+  by('ntDisconnectAll').hidden=n<=Number(known)
+  by('ntTest').hidden=!allowed||!connected||!v.pushKey||!(v.chat&&v.prefs.pushChat||v.tasks&&v.prefs.pushTask)
+  by('ntDeviceInfo').textContent=(!v.pushKey?'Server zatím nepodporuje mobilní oznámení.':
+   !capable?'Prohlížeč zde nepodporuje oznámení. Na iPhonu otevřete portál z ikony na ploše.':
+   denied?'Oznámení jsou blokovaná. Povolte je v nastavení webu a telefonu.':
+   connected?'Zařízení je připojené. Oznámení mohou chodit i po odhlášení.':
+   'Připojením zapnete mobilní oznámení. Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
+   (n?' Připojená zařízení celkem · '+n:'')
+  controls(s)
+ }
+ async function connect(s){
+  // Request the native prompt only in response to a deliberate button click.
+  const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission()
+  if(permission!=='granted')throw Error('Oznámení nebyla povolena. Povolte je v nastavení webu.')
+  if(active!==s)return
+  let timer
+  try{
+   const ready=navigator.serviceWorker.register('/pwa.js',{scope:'/'}).then(()=>navigator.serviceWorker.ready)
+   const reg=await Promise.race([ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Aplikace není připravená. Obnovte prosím stránku.')),10000)})])
+   if(active!==s)return
+   const key=bytes(s.info.pushKey)
+   let sub=await reg.pushManager.getSubscription()
+   const existing=sub?.options?.applicationServerKey
+   if(existing&&((existing.byteLength!==key.length)||new Uint8Array(existing).some((b,i)=>b!==key[i]))){
+    throw Error('Tento prohlížeč používá jiný odběr. Obnovte oprávnění k oznámením pro tento web a připojte zařízení znovu.')
+   }
+   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+   if(active!==s)return
+   s.device=await idFor(sub.endpoint)
+   await request(s,'subscribe',{subscription:sub.toJSON()})
+  }finally{clearTimeout(timer)}
+ }
+ async function act(s,action){
+  if(active!==s||s.busy)return
+  if(action==='disconnectAll'&&!confirm('Odpojit od upozornění na zprávy a úkoly všechna vaše zařízení?'))return
+  const results={ok:'Služba přijala zkušební oznámení. Zkontrolujte tento telefon.',
+   gone:'Připojení vypršelo. Povolte oznámení znovu.',retry:'Služba je dočasně nedostupná. Zkuste to za chvíli.',
+   failed:'Zkušební oznámení se nepodařilo odeslat. Ověřte oprávnění v telefonu.'}
+  s.busy=true
+  controls(s)
+  status('Chvíli strpení…')
+  let message,bad=false
+  try{
+   if(action==='subscribe'){
+    await connect(s)
+    message='Zařízení je připojené. Můžete vyzkoušet doručení.'
+   }else if(action==='settings'){
+    await request(s,action,{prefs:choices()})
+    message='Nastavení je uložené.'
+   }else if(action==='test'){
+    const result=await request(s,action,{device:s.device})
+    bad=result?.testResult!=='ok'
+    message=results[result?.testResult]||results.failed
+   }else{
+    // Do not unsubscribe the browser itself. Lunch alerts may use the same subscription.
+    await request(s,action,action==='disconnectAll'?{}:{device:s.device})
+    message=action==='disconnectAll'?'Všechna zařízení jsou odpojená.':'Zařízení je odpojené.'
+   }
+  }catch(e){
+   bad=true
+   message=e.name==='Error'?e.message:'Změnu se nepodařilo dokončit. Ověřte oprávnění a připojení k internetu.'
+  }finally{
+   s.busy=false
+   if(active===s&&by('ntDialog')?.open){
+    status(message,bad)
+    paint(s)
+   }
+  }
+ }
+ return {start,stop,receive,open}
+})()
