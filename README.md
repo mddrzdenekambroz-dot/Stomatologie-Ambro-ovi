@@ -18,6 +18,8 @@ Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pou
 
 ## Úkolníček a Týmový chat
 
+Zelená tečka označuje uživatele s portálem v popředí. Při ztrátě spojení přestane stav platit po 55 sekundách. Informaci o psaní vidí pouze ostatní členové daného chatu, po několika sekundách nečinnosti zmizí. Rozepsaný text se neposílá. Stav je šifrovaný a oddělený od databáze kliniky. Vercel používá regionální Runtime Cache s platností 70 sekund. Při nedostupnosti této služby se použije samostatný privátní soubor s posledním stavem, který se při dalších aktualizacích průběžně promazává.
+
 Každý aktivní účet může ve výchozím nastavení zadávat osobní úkoly a psát kolegům. Správce může obě funkce jednotlivě vypnout v Účtech a oprávněních. Osobní úkol a jeho historii vidí pouze zadavatel a řešitel, stav mění řešitel. Obsah chatu je přes portál dostupný jen účastníkům. Zprávy se obnovují při otevřené konverzaci. Konverzace i úkoly se ukládají do databáze kliniky. Nepoužívejte je pro údaje o pacientech nebo hesla.
 
 ## Docházka a sklad

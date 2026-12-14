@@ -359,6 +359,18 @@ class Auth:
                 (digest, int(time.time()))).fetchone()
             return _public(row) if row else None
 
+    def presence_sessions(self, token):
+        """Return separate opaque keys for live signals, never reusable for authentication."""
+        def key(digest):
+            return hashlib.sha256(b'presence-v1/'+digest).hexdigest()
+        with self._connection() as db:
+            rows = db.execute("""SELECT a.id,a.admin,a.status,a.permissions,s.token_hash
+                FROM auth_accounts AS a JOIN auth_sessions AS s ON a.id=s.account
+                WHERE a.status='active' AND s.expires>?""", (int(time.time()),))
+            return key(_token_digest(token)), {
+                key(r['token_hash']): dict(id=r['id'],admin=r['admin'],status=r['status'],
+                                            permissions=json.loads(r['permissions'])) for r in rows}
+
     def logout(self, token):
         digest = _token_digest(token)
         if digest:

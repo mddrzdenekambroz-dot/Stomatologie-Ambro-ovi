@@ -1,0 +1,525 @@
+'use strict';
+const $=id=>document.getElementById(id)
+const esc=v=>String(v??'').replace(/[<>"'&]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ic">${icons[k]||icons['circle']}</svg>`
+const logo='<img class="logo" src="/logo.png" width="219" height="72" alt="Stomatologie Ambrožovi">'
+const modules={
+ attendance:['Moje docházka','Vlastní měsíční výkaz a jeho tisk.','calendar-days'],
+ submit:['Odeslání výkazu','Účetní a kopie majiteli.','send'],
+ agenda:['Program ordinací','Ordinační doba a přestávky.','calendar-clock'],
+ shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
+ stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
+ devices:['Přístroje a revize','Přehled vybavení a servisních termínů.','stethoscope'],
+ tasks:['Provozní úkoly','Společný přehled provozu a termínů.','list-checks'],
+ leave:['Dovolené','Počty nepřítomných ve schválených termínech.','calendar-off'],
+ team:['Tým kliniky','Jména a pracovní pozice.','users'],
+ project:['Rozšíření kliniky','Přípravy a milníky pro rok 2028.','building-2']
+}
+let state,user,flashId,users=[],page='',busy=false
+function flash(t){$('flash').textContent=t;clearTimeout(flashId);flashId=setTimeout(()=>$('flash').textContent='',4500)}
+async function call(path,body){
+ let res
+ const proof=document.querySelector('meta[name=clinic-proof]')?.content
+ const headers=body?{'Content-Type':'application/json'}:{}
+ if(body&&proof)headers['X-Clinic-Proof']=proof
+ try{res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,credentials:'same-origin',cache:'no-store',redirect:'error',body:body?JSON.stringify(body):undefined})}
+ catch{throw Error('Portál se nemůže spojit se serverem. Zkontrolujte připojení nebo otevřete odkaz znovu v nové kartě.')}
+ if(res.status===401){location.replace('/');throw Error('Přihlaste se znovu.')}
+ let obj
+ try{obj=await res.json()}catch{throw Error('Server nevrátil platnou odpověď. Otevřete prosím znovu odkaz na portál.')}
+ if(!res.ok)throw Object.assign(Error(obj.error||'Operace se nezdařila.'),{field:obj.field,status:res.status})
+ return obj
+}
+function processForm(fn){
+ const form=$('act')
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const b=form.querySelector('button[type=submit]')
+  if(b.disabled)return
+  b.disabled=true;$('err').textContent=''
+  try{await fn(Object.fromEntries(new FormData(form)),form)}
+  catch(e){if(form.isConnected&&form.querySelector('#err'))form.querySelector('#err').textContent=e.message;else flash(e.message)}
+  finally{b.disabled=false}
+ }
+}
+function pwd(name,label,current=false){
+ return `<label>${label}<span class="pass"><input required type="password" maxlength="256" ${current?'':'minlength="12"'} name="${name}" autocomplete="${current?'current-password':'new-password'}"><button type="button" aria-label="Zobrazit heslo" data-show-password>${ic('eye')}</button></span></label>`
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-show-password]')
+ if(button)toggle(button)
+})
+function toggle(b){
+ const f=b.previousElementSibling,is=f.type==='password';f.type=is?'text':'password'
+ b.innerHTML=ic(is?'eye-off':'eye');b.setAttribute('aria-label',is?'Skrýt heslo':'Zobrazit heslo')
+}
+function bindEntry(form,reg){
+ const el=k=>form.elements.namedItem(k)
+ const inputs=[...form.querySelectorAll('input')]
+ const hints={
+  code:'Doplňte jednorázový kód správce.',name:'Doplňte jméno a příjmení.',role:'Vyplňte nebo vyberte pracovní pozici.',
+  username:'Vyplňte uživatelské jméno.',email:'Doplňte svou e-mailovou adresu.',password:'Zadejte heslo.',repeat:'Napište heslo ještě jednou.'
+ }
+ const length=s=>Array.from(s).length
+ const invisible=s=>/[\p{C}\p{Z}]/u.test(s.replaceAll(' ',''))
+ function issue(k){
+  const value=el(k).value,s=value.trim().normalize('NFC')
+  if(!(k==='password'||k==='repeat'?value:s))return hints[k]
+  switch(k){
+   case 'name':case 'role':if(/[<>]/.test(s))return 'Vynechte znaky < a >.';break
+   case 'email':if(el(k).validity.typeMismatch||!/^.+@.+\.[a-z]{2,}$/i.test(s)||s.includes('..')||s.startsWith('.')||s.includes('.@'))
+    return 'Zkontrolujte adresu, například jana@firma.cz.';break
+   case 'username':
+    if(s.includes('@')){
+     if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s))return 'Zadejte celý e-mail nebo přezdívku bez zavináče.'
+    }else if(!/^[\p{L}\p{N}][\p{L}\p{N}._-]{2,63}$/u.test(s))
+     return 'Zadejte 3 až 64 znaků bez mezer. Začněte písmenem nebo číslicí. Povolena je i tečka, pomlčka a podtržítko.'
+    break
+   case 'password':
+    if(!reg)break
+    if(length(value)<12||length(value)>128)return 'Heslo musí mít 12 až 128 znaků.'
+    if(!s)return 'Heslo nemůže obsahovat pouze mezery.'
+    if(invisible(value))return 'Heslo obsahuje neviditelný znak. Zkuste ho napsat ručně.'
+    break
+   case 'repeat':if(value!==el('password').value)return 'Hesla se neshodují. Zkontrolujte obě pole.';break
+  }
+  return ''
+ }
+ function message(k,reason){
+  const field=el(k)
+  if(!field||!$('msg-'+k))return
+  $('msg-'+k).textContent=reason
+  if(reason)field.setAttribute('aria-invalid','true')
+  else field.removeAttribute('aria-invalid')
+ }
+ function focus(k){
+  const target=el(k)
+  if(!target)return
+  target.focus({preventScroll:true})
+  target.closest('label').scrollIntoView({block:'center',behavior:'instant'})
+ }
+ function progress(){
+  if(!reg)return
+  const p=el('password').value,match=el('repeat').value
+  const valid=p&&!issue('password')
+  $('pwdLength').textContent=!p?'12 až 128 znaků':length(p)<12?('Délka '+length(p)+' z 12'):(valid?'✓ Délka vyhovuje':'Zkontrolujte heslo')
+  $('pwdLength').classList.toggle('good',!!valid)
+  $('pwdSame').textContent=match&&p===match?'✓ Hesla se shodují':match?'Hesla se liší':'Zopakujte stejné heslo'
+  $('pwdSame').classList.toggle('good',!!match&&p===match)
+  $('pwdSame').classList.toggle('warn',!!match&&p!==match)
+ }
+ for(const input of inputs){
+  const k=input.name
+  const msg=document.createElement('span')
+  msg.className='fieldIssue';msg.id='msg-'+k
+  input.closest('label').appendChild(msg)
+  const tip=reg&&k==='password'?' pwdLength':reg&&k==='repeat'?' pwdSame':''
+  input.setAttribute('aria-describedby',msg.id+tip)
+  input.oninput=()=>{
+   $('err').textContent=''
+   if(input.hasAttribute('aria-invalid'))message(k,issue(k))
+   if(reg&&k==='password'&&el('repeat').hasAttribute('aria-invalid'))message('repeat',issue('repeat'))
+   progress()
+  }
+  input.onblur=()=>{if(input.value)message(k,issue(k))}
+ }
+ if($('copyEmail'))$('copyEmail').onclick=()=>{
+  const why=issue('email')
+  if(why){message('email',why);focus('email');return}
+  el('username').value=el('email').value.trim()
+  el('username').dispatchEvent(new Event('input',{bubbles:true}))
+  message('username',issue('username'))
+  el('username').focus()
+ }
+ progress()
+ return {
+  check(){
+   progress()
+   let first=''
+   for(const f of inputs){
+    const why=issue(f.name)
+    message(f.name,why)
+    if(why&&!first)first=f.name
+   }
+   if(first)focus(first)
+   return !first
+  },
+  show(k,reason){message(k,reason);focus(k)}
+ }
+}
+
+function enter(mode='login',notice='',newTab=false){
+ const bootstrap=!state.ready,reg=bootstrap||mode==='register'&&state.registration!==false
+ if(state.ready&&['/','/registrace'].includes(location.pathname)&&!location.hash)history.replaceState(null,'',reg?'/registrace':'/')
+ const title=bootstrap?'Založení účtu správce':reg?'Registrace zaměstnance':'Přihlášení'
+ const help=bootstrap?'První účet bude spravovat přístup zaměstnanců. Údaje zadává pouze majitel kliniky.':reg?'Přístup získáte po schválení správcem kliniky. Všechna pole jsou povinná.':'Přihlaste se svým uživatelským jménem a heslem.'
+ const un=`<div class="userField"><label>Uživatelské jméno<input name="username" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="254" ${reg?'placeholder="např. jana.nováková"':''}></label>${reg?'<button class="plain" id="copyEmail" type="button">Použít e-mail</button>':''}</div>`
+ $('root').innerHTML=`<div id="entry"><div class="auth"><div class="identity"><div><div class="num">Ambrož 360°</div><strong>Portál kliniky</strong><p>Docházka, tým a provoz<br>na jednom místě.</p></div>
+ <svg class="mark" viewBox="0 0 320 350" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-width="2.8" stroke="url(#metal)"><defs><linearGradient id="metal" x1="0%" x2="95%" y1="0%" y2="100%"><stop stop-color="#f8d9a1"/><stop offset="60%" stop-color="#9f7d48"/><stop offset="100%" stop-color="#b4976344"/></linearGradient></defs>
+ <path d="M47 120L107 39 212 135 125 312Z M182 107L254 47 308 134 239 302 184 194 M254 47L212 135 M152 258C178 253 191 284 211 248"/></svg>
+ <div class="foot">Stomatologie Ambrožovi</div></div><div class="access">${logo}<h1>${title}</h1><p>${help}</p>
+ <form id="act" class="stack" novalidate method="post">${notice?'<div class="note" role="status">'+esc(notice)+(newTab?' <a href="/" target="_blank" rel="noopener">Otevřít portál v nové kartě</a>':'')+'</div>':''}
+ ${reg?`<div class="fields entryFields">
+ ${bootstrap&&state.codeNeeded?'<label class="full">Jednorázový kód ze serveru<input required name="code" autocomplete="off" placeholder="Kód z okna serveru na počítači kliniky" autocapitalize="characters" spellcheck="false"></label>':''}
+ <label>Jméno a příjmení<input name="name" required autocomplete="name" maxlength="80" placeholder="Včetně případného titulu"></label>
+ <label>Pracovní pozice<input name="role" required list="roles" autocomplete="organization-title" maxlength="60" placeholder="Vyberte nebo napište"><datalist id="roles">${['Zubní lékař','Zubní lékařka','Ortodontistka','Dentální hygienistka','Zdravotní sestra','Zubní instrumentářka','Recepční','Administrativa','Úklid','Údržba'].map(n=>'<option>'+n+'</option>').join('')}</datalist></label>
+ <label>E-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="např. jana@firma.cz"></label>${un}
+ ${pwd('password','Heslo')+pwd('repeat','Heslo znovu')}</div>
+ <div class="pwdProgress" aria-live="polite"><span id="pwdLength"></span><span id="pwdSame"></span></div>`:un+pwd('password','Heslo',true)}
+ <div class="error" id="err" role="alert"></div>
+ <button class="primary" type="submit">${bootstrap?'Vytvořit účet správce':reg?'Požádat o registraci':'Přihlásit se'} ${ic('arrow-right')}</button></form>
+ ${bootstrap?'':`<div class="sub">${reg?'Už máte účet? <button class="plain" id="entrySwitch">Přihlásit se</button>':state.registration===false?'Registrace zaměstnanců je pozastavená.':'Jste tu poprvé? <button class="plain" id="entrySwitch">Zaregistrovat se</button>'}</div>`}</div></div></div>`
+ if($('entrySwitch'))$('entrySwitch').onclick=()=>enter(reg?'login':'register')
+ if(state.online){
+  const c=$('act').elements.namedItem('code')
+  if(c){
+   c.placeholder='Kód ze soukromého aktivačního souboru'
+   c.closest('label').firstChild.textContent='Aktivační kód správce'
+   document.querySelector('.access h1+p').textContent='První účet zakládá majitel kliniky. Použijte jednorázový kód ze souboru Ambroz-aktivace-spravce.txt.'
+  }
+  document.querySelector('.access').insertAdjacentHTML('beforeend','<p class="small" style="margin-top:16px;text-align:center">Zkušební provoz · Nezadávejte údaje pacientů.</p>')
+ }
+ const entry=bindEntry($('act'),reg)
+ if(!reg)$('act').addEventListener('input',e=>{
+  if(e.target.name!=='otp')$('loginFactor')?.remove()
+  $('err').textContent=''
+ })
+ processForm(async (data,form)=>{
+  if(!entry.check())return
+  if('otp' in data&&!data.otp.trim()){
+   form.elements.otp.focus()
+   throw Error('Vyplňte aktuální ověřovací kód nebo jeden ze záložních kódů.')
+  }
+  const submit=form.querySelector('button[type=submit]')
+  const initial=submit.innerHTML
+  submit.textContent=bootstrap?'Zakládám účet správce…':reg?'Odesílám žádost…':'Přihlašuji…'
+  delete data.repeat
+  for(const k of ['name','role','username','email','code'])if(data[k])data[k]=data[k].trim().replace(/\s+/g,' ')
+  const signin=(text,link=false)=>{
+   state.ready=true
+   enter('login',text,link)
+   $('act').elements.namedItem('username').value=data.username
+   $('act').querySelector('.note').scrollIntoView({block:'center'})
+  }
+  try{
+   let result
+   try{result=await call(bootstrap?'bootstrap':reg?'register':'login',data)}
+   catch(error){
+    if(!form.isConnected)return
+    if(!reg&&error.field==='otp'){
+     if(!$('loginFactor'))$('err').insertAdjacentHTML('beforebegin','<div id="loginFactor">'+otpField()+'</div>')
+     else $('err').textContent=error.message
+     form.elements.otp.value=''
+     form.elements.otp.focus()
+     return
+    }
+    if(error.field){entry.show(error.field,error.message);return}
+    if(bootstrap){
+     let fresh
+     try{fresh=await call('state')}catch{}
+     if(fresh?.ready){
+      if(fresh.user?.admin){location.reload();return}
+      return signin('Účet správce už existuje. Přihlaste se zvoleným jménem a heslem.')
+     }
+    }
+    throw error
+   }
+   if(reg&&!bootstrap)return signin('Žádost je u správce. Po schválení se můžete přihlásit.')
+   let fresh
+   try{fresh=await call('state')}catch{
+    return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Spojení se serverem se přerušilo. Zkuste se přihlásit znovu.',true)
+   }
+   if(!fresh.user||fresh.user.id!==result.user?.id){
+    return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
+   }
+   if(fresh.user.admin&&location.pathname==='/vedeni'&&location.hash==='#sklad')location.reload()
+   else if(location.pathname==='/'&&['#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash))location.reload()
+   else location.replace('/')
+  }finally{if(submit.isConnected)submit.innerHTML=initial}
+ })
+}
+
+async function logout(){
+ teamPresence.stop()
+ try{await call('logout',{});try{localStorage.setItem('clinic-logout',String(Date.now()))}catch{}location.replace('/')}
+ catch(e){teamPresence.start(user.id);flash('Odhlášení se nezdařilo. Zkuste to znovu.')}
+}
+function modal(title,body){
+ const dialog=$('dlg')
+ dialog.scrollTop=0
+ dialog.innerHTML=`<div class="between"><h2 id="modalHeading">${esc(title)}</h2><button aria-label="Zavřít" class="close">${ic('x')}</button></div>${body}`
+ dialog.querySelector('.close').onclick=()=>dialog.close()
+ dialog.showModal()
+}
+$('dlg').addEventListener('close',()=>{
+ if(!$('dlg').open)$('dlg').replaceChildren()
+})
+window.addEventListener('pagehide',()=>{
+ $('dlg').replaceChildren()
+ document.querySelectorAll('#entry input').forEach(input=>input.value='')
+})
+function otpField(pairing=false){
+ return `<label>Ověřovací kód
+ <input name="otp" required type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="off" autocorrect="off" ${pairing?'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"':'maxlength="32"'} aria-describedby="otpHelp">
+ <small id="otpHelp">${pairing?'Použijte šest číslic z ověřovací aplikace.':'Zadejte šest číslic z ověřovací aplikace nebo nepoužitý záložní kód. Každý kód platí jen jednou.'}</small></label>`
+}
+function securityMenu(){
+ modal('Zabezpečení účtu',`<div class="stack accountSecurity">
+ <section class="stack">
+ <div class="between"><h3>Dvoufázové ověření</h3><span class="pill ${user.mfa?'green':'amber'}">${user.mfa?'Zapnuto':'Vypnuto'}</span></div>
+ <p>${user.mfa?'Přihlašujete se heslem a jednorázovým kódem. Záložní kódy uschovejte pro případ ztráty telefonu.':'Přidejte k heslu jednorázové kódy z aplikace v telefonu. Váš účet zůstane chráněný, i když někdo zjistí heslo.'}</p>
+ <button class="${user.mfa?'danger':'primary'}" id="factorAction">${ic('shield-check')}${user.mfa?'Vypnout dvoufázové ověření':'Zapnout dvoufázové ověření'}</button>
+ </section>
+ <button id="accountPassword">${ic('key-round')}Změnit heslo</button>
+ <button id="otherSessions">${ic('log-out')}Odhlásit ostatní zařízení</button>
+ </div>`)
+ $('factorAction').onclick=()=>securityAction(user.mfa?'disable':'begin')
+ $('accountPassword').onclick=password
+ $('otherSessions').onclick=()=>securityAction('logout_others')
+ $('factorAction').focus()
+}
+function securityAction(action){
+ const begin=action==='begin',disable=action==='disable'
+ const heading=begin?'Nastavit dvoufázové ověření':disable?'Vypnout dvoufázové ověření':'Odhlásit ostatní zařízení'
+ const hint=begin?'Připravte si ověřovací aplikaci, například Google Authenticator. Po ověření hesla se zobrazí klíč k propojení.':disable?'Pro další přihlášení bude stačit heslo. Všechny záložní kódy přestanou platit.':'V tomto prohlížeči zůstanete přihlášeni. Na ostatních zařízeních se budete muset znovu přihlásit.'
+ modal(heading,`<form id="act" class="stack" method="post">
+ <p id="securityHint">${hint}</p>
+ ${pwd('password','Současné heslo',true)}
+ ${disable?otpField():''}
+ <div class="error" id="err" role="alert"></div>
+ <button type="submit" class="${disable?'danger':'primary'}" id="securitySubmit">${begin?'Zobrazit klíč':heading}</button>
+ <button type="button" class="plain" id="securityBack">Zpět</button>
+ </form>`)
+ $('act').elements.password.focus()
+ $('securityBack').onclick=securityMenu
+ processForm(async (data,form)=>{
+  const dlg=$('dlg'),controls=dlg.querySelectorAll('.close,#securityBack')
+  const block=e=>e.preventDefault()
+  dlg.addEventListener('cancel',block)
+  controls.forEach(b=>b.disabled=true)
+  try{
+   const result=await call('security',{action,...data})
+   if(!form.isConnected||!dlg.open)return
+   if(action==='begin'){
+    action='confirm'
+    const pass=form.elements.password
+    if(pass.type==='text')toggle(pass.nextElementSibling)
+    $('securityHint').textContent='Propojení dokončete do 10 minut. Po zapnutí vás portál odhlásí na ostatních zařízeních.'
+    $('err').insertAdjacentHTML('beforebegin',`<div class="note stack securityPair">
+    <p>V aplikaci přidejte účet <b>Ambrož 360°</b> a zvolte ruční zadání klíče a časové kódy (TOTP). Tento tajný klíč nikomu nesdělujte.</p>
+    <code id="factorKey" dir="ltr"></code></div>${otpField(true)}`)
+    $('factorKey').textContent=result.secret
+    $('securitySubmit').textContent='Ověřit kód a zapnout'
+    form.elements.otp.focus({preventScroll:true})
+    return
+   }
+   if(action==='logout_others'){
+    dlg.close()
+    flash('Ostatní zařízení jsou odhlášena.')
+    return
+   }
+   user.mfa=result.mfa
+   if($('securityTip'))$('securityTip').hidden=user.mfa
+   if(user.mfa)showBackupCodes(result.codes)
+   else{
+    dlg.close()
+    flash('Dvoufázové ověření je vypnuté. Ostatní zařízení jsou odhlášena.')
+   }
+  }catch(error){
+   if(form.elements.otp)form.elements.otp.value=''
+   throw error
+  }finally{
+   dlg.removeEventListener('cancel',block)
+   controls.forEach(b=>b.disabled=false)
+  }
+ })
+}
+function showBackupCodes(codes){
+ modal('Uložte si záložní kódy',`<div class="stack accountSecurity">
+ <p class="note green" role="status">Dvoufázové ověření je zapnuté. Při dalším přihlášení použijte nový kód z aplikace.</p>
+ <p>Když ztratíte telefon, použijte po zadání hesla jeden z těchto kódů. Každý funguje jen jednou.</p>
+ <div id="backupCodes" class="securityCodes">${codes.map(code=>`<code dir="ltr">${esc(code)}</code>`).join('')}</div>
+ <p><b>Kódy vidíte pouze teď.</b> Uložte je do bezpečného správce hesel nebo si je opište a uschovejte odděleně od telefonu. Nikomu je neposílejte.</p>
+ <button id="securityDone" class="primary">Kódy mám uložené</button></div>`)
+ $('securityDone').onclick=()=>$('dlg').close()
+ $('securityDone').focus({preventScroll:true})
+}
+function password(){
+ modal('Změna hesla',`<form class="stack" id="act" method="post">${pwd('old','Dosavadní heslo',true)+pwd('password','Nové heslo')+pwd('repeat','Nové heslo znovu')}${user.mfa?otpField():''}<p class="small">Zvolte alespoň 12 znaků. Poté se na všech zařízeních přihlaste znovu.</p><div id="err" class="error" role="alert"></div><button class="primary" type="submit">Uložit a odhlásit se</button></form>`)
+ $('act').elements.old.focus()
+ processForm(async d=>{
+  if(d.password!==d.repeat)throw Error('Hesla se liší.')
+  await call('password',{old:d.old,password:d.password,otp:d.otp});location.replace('/')
+ })
+}
+function tile(url,title,subtitle,icon,primary=false){
+ return `<a class="tile ${primary?'main':''}" href="${url}"><div class="between"><span class="symbol">${ic(icon)}</span>${ic('arrow-up-right')}</div><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div></a>`
+}
+function shell(){
+ teamPresence.start(user.id)
+ $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button id="accountSecurity">${ic('shield-check')}Zabezpečení</button><button id="logout">${ic('log-out')}Odhlásit se</button></div></div></div>
+ <main id="site"></main>`
+ $('accountSecurity').onclick=securityMenu
+ $('logout').onclick=logout
+}
+const back=`<a href="#uvod" class="btn">${ic('arrow-left')} Zpět na portál</a>`
+async function updateInbox(){
+ const chat=document.querySelector('.tile[href="#chat"]'),tasks=document.querySelector('.tile[href="#ukolnicek"]')
+ if(!user||document.hidden||(!chat&&!tasks))return
+ try{
+  const counts=await call('inbox?user='+user.id)
+  for(const [tile,count,label] of [[chat,counts.unread,'Nepřečtené zprávy'],[tasks,counts.opened,'K vyřízení']]){
+   if(!tile?.isConnected)continue
+   tile.querySelector('.teamCount')?.remove()
+   if(!count)continue
+   const badge=document.createElement('span')
+   badge.className='pill amber teamCount'
+   badge.textContent=label+' · '+count
+   tile.querySelector('.symbol').after(badge)
+  }
+ }catch{/* The links remain usable when the summary is temporarily unavailable. */}
+}
+let releasePresence
+async function render(){
+ if(!user)return
+ assignments.stop()
+ messenger.stop()
+ releasePresence?.()
+ releasePresence=null
+ clearTimeout(flashId)
+ $('flash').textContent=''
+ $('dlg').close()
+ page=location.hash.slice(1)
+ const can=key=>user.admin||user.permissions.includes(key)
+ const enabled=key=>user.admin||!user.permissions.includes('no_'+key)
+ const head=(title,desc)=>`<div class="head between"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${back}</div>`
+ const site=$('site')
+ window.scrollTo(0,0)
+ if(page==='ucty'&&user.admin)releasePresence=teamPresence.watch('accounts',teamPresence.paint)
+ if(page==='ukolnicek'&&enabled('assignments'))releasePresence=teamPresence.watch('assignments',teamPresence.paint)
+ if(page==='chat'&&enabled('chat'))return messenger.open(site,head)
+ if(page==='ukolnicek'&&enabled('assignments'))return assignments.open(site,head)
+ if(page==='obedy'){await meals.open();return}
+ if(page==='vykazy'&&user.admin){await reportOverview(site,head);return}
+ if(page==='ucty'&&user.admin){
+   await accounts.open(site,head)
+ }else if(!['submit','attendance'].includes(page)&&Object.hasOwn(modules,page)&&can(page)){
+   await workArea.open(page,site,head)
+ }else{
+   const pending=user.admin?(await call('users')).users.filter(u=>u.status==='pending').length:0
+   if(page!==location.hash.slice(1))return
+   const cards=[]
+   if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
+   if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
+   if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
+   if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
+   if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
+   cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
+   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
+   site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
+   ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}Pro účet správce doporučujeme dvoufázové ověření.</div><button id="securityStart">Nastavit ověření ${ic('arrow-right')}</button></div>`:''}
+   <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
+   ${user.admin?`<div class="card stack"><h2>Docházka zaměstnanců</h2><div class="between"><div><b>Osobní výkazy</b><p class="small">Po schválení vyplňuje každý zaměstnanec vlastní výkaz ve svém účtu.</p></div><a class="btn" href="/vedeni#dochazka">Otevřít formuláře ${ic('arrow-right')}</a></div>
+   <div class="between"><div><b>Odesílání výkazů</b><p class="small">${state.mail?'SMTP nastaveno. Ověřte připojení a zkontrolujte přehled za měsíc.':'Přímé odesílání čeká na nastavení SMTP.'}</p></div><a class="btn" href="#vykazy">Odeslané výkazy ${ic('arrow-right')}</a></div></div>
+   ${state.package?`<div class="card stack" style="margin-top:16px"><h2>Nasazení na klinice</h2><p class="small">Balíček pro správce obsahuje portál, formuláře a návod pro Windows. Účty a hesla z tohoto prostředí se do něj nepřenášejí.</p><div class="row"><a class="btn" download href="/Ambroz-portal-Windows.zip">${ic('download')} Portál pro Windows</a>${state.transfer?`<button type="button" id="keyTransfer">${ic('key-round')} Klíč k ekonomice pro Windows</button>`:''}<a class="btn" download href="/Ambroz-dochazka-formulare.zip">${ic('download')} Samostatné formuláře</a></div></div>`:''}`:''}
+   ${user.admin?`<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:650">Společné přehledy týmu</summary><p class="small" style="margin:12px 0">Zde uvidíte stejné možnosti správy jako pověření zaměstnanci.</p><div class="row">${Object.entries(modules).slice(2).map(([k,v])=>`<a href="#${k}" class="btn">${ic(v[2])}${esc(v[0])}</a>`).join('')}</div></details>`:''}
+   <div class="footer">${user.admin?state.online?'Zkušební provoz · Pracujte pouze s testovacími údaji. Finanční podklady a živé objednávky obědů tu nejsou připojené.':'Účet správce zahrnuje ekonomiku i správu oprávnění. Ekonomika má samostatný třímístný kód majitele.':'Obědy máte k dispozici ve svém účtu. Ostatní části vám povoluje správce.'}</div>`
+   updateInbox()
+   if($('securityStart'))$('securityStart').onclick=()=>securityAction('begin')
+   if($('keyTransfer'))$('keyTransfer').onclick=transferFinance
+ }
+ window.scrollTo(0,0)
+}
+async function init(){
+ try{
+  state=await call('state');user=state.user
+  if(!user){
+   const registering=location.pathname==='/registrace'||location.hash==='#registrace'
+   if(registering&&state.ready&&state.registration!==false)return enter('register')
+   return enter('login',registering&&state.ready?'Registrace je pozastavená. Požádejte správce o její otevření.':'')
+  }
+  if(location.pathname!=='/'&&location.pathname!=='/index.html'){location.replace('/');return}
+  shell();await render()
+ }catch(e){
+  $('root').innerHTML='<div id="entry"><div class="card stack"><p>'+esc(e.message)+'</p><button id="retryEntry">Načíst znovu</button><a class="btn" href="/">← Zpět na portál</a></div></div>'
+  $('retryEntry').onclick=()=>location.reload()
+ }
+}
+async function checkSession(){
+ if(document.hidden||!user||$('securitySubmit')?.disabled)return
+ const mfaBefore=user.mfa
+ try{const latest=await call('state')
+ if($('securitySubmit')?.disabled||mfaBefore!==user.mfa)return
+ if(JSON.stringify(user)!==JSON.stringify(latest.user))location.reload()
+ else updateInbox()
+ }catch{location.replace('/')}
+}
+window.onhashchange=()=>render().catch(e=>{if($('site'))$('site').innerHTML=`<div class="head between"><p>${esc(e.message)}</p>${back}</div>`})
+window.addEventListener('pagehide',()=>{assignments.stop();messenger.stop()})
+document.addEventListener('visibilitychange',checkSession)
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user)location.replace('/')})
+setInterval(checkSession,30000)
+init()
+
+function transferFinance(){
+ modal('Klíč k ekonomice pro Windows',`<form id="act" class="stack" autocomplete="off" method="post">
+ <p>Jen při instalaci na vlastní server. Uložte <b>ekonomika.key</b> do složky <b>soukrome</b> v instalaci portálu. Soubor ponechte jen správci a zálohujte ho odděleně od instalačního balíčku.</p>
+ <label>Kód majitele pro ekonomiku<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{3}" required autocomplete="one-time-code" placeholder="Tři číslice"></label>
+ <div id="err" class="error" role="alert"></div><button type="submit" class="primary">Stáhnout klíč</button></form>`)
+ processForm(async (data,form)=>{
+  form.elements.pin.value=''
+  const res=await fetch('/api/economy',{method:'POST',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},body:JSON.stringify({action:'transfer',pin:data.pin}),credentials:'same-origin',cache:'no-store',redirect:'error'})
+  if(!res.ok)throw Error((await res.json()).error||'Stažení se nezdařilo.')
+  if(res.headers.get('Content-Type')!=='application/octet-stream')throw Error('Zkontrolujte přihlášení.')
+  if(!$('dlg').open||!form.isConnected)return
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(await res.blob());a.download='ekonomika.key'
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  $('dlg').close()
+ })
+}
+
+async function reportOverview(site,head){
+ const fmt=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'short',timeStyle:'short'})
+ const month=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit'}).format(new Date())
+ site.innerHTML=head('Odeslané výkazy','Přehled odeslání přímo z portálu.')+`<div class="stack reportOverview">
+ <section class="card stack"><div class="between"><h2>Odesílání výkazů</h2><span id="mailState" class="pill">Načítám…</span></div>
+ <div id="mailInfo" class="small"></div><div class="row"><button id="mailCheck" disabled>${ic('shield-check')} Ověřit SMTP</button><a class="btn" href="/navod-gmail.pdf" target="_blank" rel="noopener">${ic('book-open')} Návod k nastavení Gmailu · PDF</a></div>
+ <p class="small">Kontrola neodešle žádný e-mail. Pokud se PDF neotevře, <a href="/navod-gmail.pdf" download="Navod-Gmail.pdf" style="text-decoration:underline">stáhněte si návod</a>.</p>
+ <p role="status" id="mailResult" hidden class="note"></p></section>
+ <section class="card stack"><div class="between"><h2>Výkazy podle zaměstnanců</h2><div class="row"><input aria-label="Měsíc výkazu" type="month" id="mailMonth" value="${month}" min="2000-01" max="2099-12"><button aria-label="Obnovit" id="refreshReports">${ic('refresh-cw')}</button></div></div>
+ <p class="small" id="reportCount"></p><div id="reportList" aria-live="polite"></div>
+ <p class="small">Pro každý účet vidíte poslední pokus za vybraný měsíc. Přijetí serverem nepotvrzuje doručení do schránky. U nejasného výsledku nejprve zkontrolujte odeslanou poštu. Ruční zprávy mimo portál se zde nezobrazí.</p></section></div>`
+ const picker=$('mailMonth'),check=$('mailCheck'),result=$('mailResult')
+ let version=0
+ async function load(){
+  const v=++version
+  $('reportList').textContent='Načítám přehled…'
+  $('reportCount').textContent=''
+  try{
+   const r=await call('reports?month='+encodeURIComponent(picker.value))
+   if(!picker.isConnected||v!==version)return
+   $('mailState').className='pill '+(r.configured?'green':'amber')
+   $('mailState').textContent=r.configured?'Nastaveno':'Čeká na nastavení'
+   $('mailInfo').innerHTML=`<div class="mailGrid">${[['Odesílatel',r.sender],['Účetní',r.to],['Kopie',r.cc]].map(([k,val])=>`<div>${k}<b>${esc(val&&!val.endsWith('.invalid')?val:'Nenastaveno')}</b></div>`).join('')}</div>`
+   if(!r.configured)$('mailInfo').insertAdjacentHTML('beforeend',state.online?'<p class="note">Ve Vercelu nastavte pro Production citlivou proměnnou GMAIL_APP_PASSWORD s heslem aplikace Google pro uvedeného odesílatele. Pak proveďte nové nasazení a ověřte SMTP.</p>':'<p class="note">Na serveru nastavte poštu podle návodu pro správce a restartujte portál.</p>')
+   check.disabled=!r.configured
+   $('reportCount').textContent='Přijato serverem · '+r.entries.filter(x=>x.state==='ok').length+' z '+r.entries.length
+   $('reportList').innerHTML=r.entries.map(row=>`<div class="between reportRow"><b>${esc(row.name)}</b><div class="row"><span class="small">${row.when?fmt.format(new Date(row.when)):''}</span><span class="pill ${row.state==='ok'?'green':'amber'}">${row.state==='ok'?'Přijato serverem':row.state==='pending'?'Ověřit v poště':'Zatím bez výkazu'}</span></div></div>`).join('')
+  }catch(e){if(picker.isConnected&&v===version)$('reportList').textContent=e.message}
+ }
+ check.onclick=async()=>{
+  check.disabled=true
+  result.hidden=false
+  result.textContent='Ověřuji šifrované spojení, přihlášení a obě adresy…'
+  try{
+   await call('mailcheck',{})
+   result.textContent='Přihlášení funguje. Poštovní server přijal obě adresy k odeslání. Kontrola skončila bez odeslání zprávy.'
+  }catch(e){result.textContent=e.message}
+  finally{check.disabled=false}
+ }
+ picker.onchange=load
+ $('refreshReports').onclick=load
+ await load()
+}

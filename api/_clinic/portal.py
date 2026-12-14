@@ -2,6 +2,7 @@
 from __future__ import annotations
 import sqlite3, ssl, threading, secrets, time, os, re, json, getpass, hmac, csv, hashlib
 from collections import defaultdict,deque
+from functools import lru_cache
 from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -13,9 +14,26 @@ import economic_access
 import posta
 import prices
 import collaboration
+import presence
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
+
+# The Windows package has a standalone page. The cloud package uses reviewable
+# text modules and shares the public font faces already bundled in the manager.
+@lru_cache(maxsize=2)
+def homepage(root):
+    template=(root/'portal.html').read_bytes()
+    if b'/*PORTAL_COMPONENTS*/' not in template:
+        return template
+    names=('scan','meals','shared_ops','shared_team','shared_shifts','module_view',
+           'presence','accounts','assignments','messenger','screen')
+    scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
+    style=(root/'ui'/'portal.css').read_bytes()
+    faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
+    return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
+            .replace(b'/*PORTAL_CSS*/',style,1)
+            .replace(b'/*PORTAL_FONTS*/',b'\n'.join(faces),1))
 
 MODULES = set(SECTIONS)
 SEED = 'const profileSeed={"id":"custom","name":"","role":""};'
@@ -198,7 +216,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
         if not post:
             static={'/app.webmanifest':'application/manifest+json','/pwa.js':'application/javascript; charset=utf-8','/znak-192.png':'image/png','/znak-512.png':'image/png'}
             if path in static:return self.reply((root/path[1:]).read_bytes(),mime=static[path])
-            if path in ('/','/index.html','/registrace'):return self.page((root/'portal.html').read_bytes())
+            if path in ('/','/index.html','/registrace'):return self.page(homepage(root))
             if path=='/logo.png':return self.reply((root/'logo.png').read_bytes(),mime='image/png')
             if path=='/navod-gmail.pdf':
                 doc=root/'navod-gmail.pdf'
@@ -227,11 +245,20 @@ class ClinicHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if not user and not post and path in ('/vedeni','/dochazka.html'):
-            return self.page((root/'portal.html').read_bytes())
+            return self.page(homepage(root))
         require(user,401,'Přihlaste se prosím znovu.')
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path=='/api/presence':
+            require(post,405)
+            self.limit('presence:'+str(uid),600)
+            try:
+                status=presence.handle(app,token,user,data)
+            except collaboration.Rejected as exc:
+                raise RequestError(exc.status,str(exc)) from None
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            return self.reply(status)
         if path in ('/api/chat','/api/assignments','/api/inbox'):
             feature=path[5:]
             if post:
@@ -319,7 +346,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
             if path=='/vedeni':
                 require(admin)
                 db,revision=access.manager(app.data,uid)
-                payload={'name':user['name'],'db':db,'revision':revision}
+                payload={'id':uid,'name':user['name'],'db':db,'revision':revision}
                 src=(root/'vedeni.html').read_text(encoding='utf-8')
                 return self.page(src.replace('/*CLINIC_STATE*/null',js(payload),1))
             if path=='/dochazka.html':
@@ -445,6 +472,7 @@ def serve(root,cfg,preview='',folder=None,downloads=None):
     posta.prepare(app)
     app.data=Stored(private/'klinika.db')
     app.auth=Auth(private/'ucty.db')
+    app.live=presence.Memory()
     app.secure=bool(tls or preview)
     app.lock=threading.Lock()
     app.access_lock=threading.Lock()
