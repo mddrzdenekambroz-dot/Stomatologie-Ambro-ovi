@@ -1,0 +1,39 @@
+#hd{margin-bottom:40px;font-variant-numeric:tabular-nums}
+#hd .hdLaunch,.hdLead,.hdEmpty{display:flex;align-items:center;gap:18px}
+#hd .hdLaunch{justify-content:space-between}
+#hdLaunch{flex-shrink:0;min-height:44px}
+.hdLead p{max-width:570px}
+.hdMark,.hdEmpty>.ic{display:grid;place-items:center;flex:none;width:50px;height:50px;border-radius:14px;background:var(--pale);color:var(--deep)}
+.hdMark svg.ic{width:26px;height:26px}
+.hdEmpty{background:#faf9f6;padding:22px;border:1px dashed #ded4c3;border-radius:12px}
+.hdEmpty>svg.ic{width:42px;height:42px;padding:10px}
+.hdEmpty p{margin-top:4px}
+#hdStamp.hdOld{color:#955814;font-weight:600}
+#hd details{padding:14px 16px;border:1px solid var(--line);border-radius:11px;background:#fcfbf9}
+#hd summary{font-weight:650;cursor:pointer}
+#hd li+li{margin-top:9px}
+#hd ol{padding-left:22px;margin-bottom:0}
+#hd ol li::marker{font-weight:700;color:var(--deep)}
+#hd ol a{text-decoration:underline;text-underline-offset:2px}
+#hdPreviewArea{background:#fffaf2;border-radius:14px;border:1px solid #e6d6bc;display:grid;grid-template-columns:minmax(0,1fr);gap:15px;padding:18px}
+#hdSync:empty,#hdReadError:empty{display:none}
+.hdDays{position:relative;display:flex;overflow-x:auto;gap:7px;padding:3px}
+.hdDay{display:grid;gap:3px;flex:0 0 78px;padding:8px 4px;line-height:1.35}
+.hdDay span{font-size:12px;font-weight:450;text-transform:capitalize}
+.hdDay[aria-pressed=true]{color:white;background:#77592f;border-color:#77592f}
+.hdColumns{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr))}
+.hdColumn{border-radius:12px;padding:15px;border:1px solid var(--line);background:#fff}
+.hdTrack{position:relative;margin:15px 0;height:12px;border-radius:5px;overflow:hidden;background:#efede9}
+.hdTrack i{position:absolute;background:#987644;box-shadow:inset -1px 0 0 #fff;top:0;bottom:0}
+.hdBlocks{display:flex;flex-wrap:wrap;gap:6px}
+.hdBlocks span{font-size:13px;font-weight:550;background:#f6f1e8;border-radius:7px;padding:5px 8px;white-space:nowrap;color:#66451e}
+@media(max-width:680px){
+ #hd .hdLaunch{display:grid;gap:14px}
+ .hdLead,.hdEmpty{gap:12px;align-items:start}
+ .hdLead p,.hdEmpty p,#hdLink p,#hd li{font-size:13px}
+ .hdMark,.hdEmpty>svg.ic{width:34px;height:34px;border-radius:9px}
+ .hdMark svg.ic{width:19px;height:19px}
+ .hdEmpty,.hdColumn,#hdPreviewArea,#hd details{padding:12px}
+ #hd .row>*{flex:1 1 152px;min-height:44px}
+ .hdDay{flex-basis:68px}
+}

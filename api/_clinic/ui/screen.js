@@ -6,6 +6,7 @@ const logo='<img class="logo" src="/logo.png" width="219" height="72" alt="Stoma
 const modules={
  attendance:['Moje docházka','Vlastní měsíční výkaz a jeho tisk.','calendar-days'],
  submit:['Odeslání výkazu','Účetní a kopie majiteli.','send'],
+ diar:['Diář HoboSoft','Obsazenost ordinací a přístup do on-line diáře.','calendar-days'],
  agenda:['Program ordinací','Ordinační doba a přestávky.','calendar-clock'],
  shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
  stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
@@ -398,6 +399,7 @@ async function render(){
  }
  assignments.stop()
  messenger.stop()
+ clinicDiary.stop()
  releasePresence?.()
  releasePresence=null
  clearTimeout(flashId)
@@ -417,6 +419,11 @@ async function render(){
   return
  }
  if(page==='obedy'){await meals.open();return}
+ if(page==='diar'){
+   if(can('diar'))await clinicDiary.open(site,head)
+   else site.innerHTML=head('Diář HoboSoft','Přístup k diáři vám může povolit správce portálu.')
+   return
+ }
  if(page==='vykazy'&&user.admin){await reportOverview(site,head);return}
  if(page==='ucty'&&user.admin){
    await accounts.open(site,head)
@@ -427,12 +434,13 @@ async function render(){
    if(hash!==location.hash)return
    const cards=[]
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
+   if(can('diar'))cards.push(tile('#diar',...modules.diar))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
    if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
    if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
    if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
-   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
+   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
    ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}Pro účet správce doporučujeme dvoufázové ověření.</div><button id="securityStart">Nastavit ověření ${ic('arrow-right')}</button></div>`:''}
    <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
@@ -483,7 +491,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('messag
  if(location.hash==='#upozorneni')teamNotices.open()
  else if(noticeTarget())window.dispatchEvent(new Event('hashchange'))
 })
-window.addEventListener('pagehide',()=>{teamNotices.stop();assignments.stop();messenger.stop()})
+window.addEventListener('pagehide',()=>{teamNotices.stop();assignments.stop();messenger.stop();clinicDiary.stop()})
 document.addEventListener('visibilitychange',checkSession)
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user){teamNotices.stop();location.replace('/')}})

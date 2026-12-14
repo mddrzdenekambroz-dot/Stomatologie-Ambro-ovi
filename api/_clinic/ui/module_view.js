@@ -21,6 +21,7 @@ const workArea=(()=>{
   site.innerHTML=head(modules[key][0],edit?'Zobrazení a správa':'Pouze ke čtení')+`<div class="stack" style="padding-bottom:32px"><div class="between"><span class="pill ${edit?'green':'blue'}">${edit?'Můžete upravovat':'Můžete prohlížet'}</span><button id="refreshModule">${ic('refresh-cw')}Obnovit</button></div><div id="advisory" hidden></div><div class="card" id="workModule"></div></div>`
   $('refreshModule').onclick=()=>render()
   const root=$('workModule')
+  if(key==='agenda'&&(user.admin||user.permissions.includes('diar')))$('refreshModule').insertAdjacentHTML('beforebegin','<a class="btn" href="#diar">Diář HoboSoft '+ic('arrow-right')+'</a>')
   if(key==='tasks'&&(user.admin||!user.permissions.includes('no_assignments')))$('refreshModule').insertAdjacentHTML('beforebegin','<a class="btn" href="#ukolnicek">Úkolníček · zadat úkol kolegovi</a>')
   if(key==='stock'&&user.admin)$('refreshModule').insertAdjacentHTML('beforebegin','<a class="btn" href="/vedeni#sklad">Ceny a nákupy ve vedení</a>')
   if(!res.data){

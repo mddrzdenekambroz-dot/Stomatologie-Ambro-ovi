@@ -9,6 +9,7 @@
 *.idsig
 private/
 *.zip
+!/api/_clinic/diar.zip
 *.pdf
 !/api/_clinic/navod-gmail.pdf
 *aktivace*

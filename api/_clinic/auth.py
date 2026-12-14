@@ -13,7 +13,7 @@ import unicodedata
 from contextlib import contextmanager, closing
 
 MODULES = ('agenda', 'shifts', 'stock', 'devices', 'tasks', 'leave', 'team', 'project')
-PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', *MODULES, *('edit_' + mod for mod in MODULES))
+PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', 'diar', 'edit_diar', *MODULES, *('edit_' + mod for mod in MODULES))
 SESSION_TTL = 8 * 60 * 60
 MAX_SESSIONS = 5
 MAX_PENDING = 50
@@ -403,7 +403,7 @@ class Auth:
                      'Neplatná oprávnění.')
             permissions = list(dict.fromkeys(permissions)) if status == 'active' else []
             _require('submit' not in permissions or 'attendance' in permissions, 'Odesílání vyžaduje také oprávnění k vlastní docházce.')
-            _require(all('edit_'+key not in permissions or key in permissions for key in MODULES),
+            _require(all('edit_'+key not in permissions or key in permissions for key in (*MODULES,'diar')),
                      'Pro správu oddílu povolte také jeho zobrazení.')
             db.execute('UPDATE auth_accounts SET status=?,permissions=? WHERE id=?',
                        (status, json.dumps(permissions), target))

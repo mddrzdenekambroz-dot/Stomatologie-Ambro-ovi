@@ -1,6 +1,7 @@
 // Account decisions belong to the administrator. The server independently checks every permission.
 const accounts=(()=>{
  const sections={
+  diar:'Vidět časové bloky. Správa dovolí přenos a přípravu přesunů na recepci. Termín ukládá obsluha v HoboSoftu.',
   agenda:'Přidat a odebrat provozní upozornění.',
   shifts:'Vybrat platnou variantu rozvrhu.',
   stock:'Upravit zásoby, minima a objednaná množství.',

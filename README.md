@@ -47,3 +47,11 @@ Používejte pouze testovací údaje. Souběžné změny mají ochranu proti př
 Odkaz `/#mobil` otevře postup pro telefon i QR kód. Na Androidu 8 a novějším lze nainstalovat podepsaný soubor `/mobil/Ambroz-portal.apk`. Na iPhonu a iPadu otevřete portál v Safari a zvolte Sdílet → Přidat na plochu. Přístup k datům vyžaduje přihlášení a internet. Oznámení se povolují zvlášť. Portál eviduje první zobrazení nabídky u každého účtu, trvalý odkaz zůstává dostupný.
 
 Zdrojový kód pro Android je v adresáři `android`. Při sestavení použijte Android SDK 35 a zkopírujte `api/_clinic/znak-192.png` do `android/res/drawable-xxxhdpi/clinic_icon.png`. Aplikace spouští portál v podporovaném prohlížeči. Pro aktualizaci APK zvyšte versionCode a zachovejte podpisový klíč mimo repozitář i nasazení. Před publikací zkontrolujte podpis, otisk certifikátu v `assetlinks.json`, kontrolní součet APK a adresu portálu v aplikaci i QR kódu.
+
+## Diář HoboSoft
+
+V části `/#diar` se zobrazuje diář. Správce přiděluje zobrazení obsazenosti (`diar`) a zvlášť přenos na recepci (`edit_diar`) přes Účty a oprávnění. Přístup do HoboSoftu má vlastní přihlášení. Oprávnění v portálu ho nenahrazuje.
+
+Stažitelný doplněk pro Chrome a Edge obsahuje zdrojové soubory v `api/_clinic/diar.zip`. Návod je v POSTUP.txt. Po spárování vybrané karty se kontroluje vykreslená časová mřížka přibližně po minutě. Na server se přenáší jen poslední přehled dnů, intervalů a čísel sloupců. Při změně období je potřeba nový náhled. Přesun vyžaduje otevření správné návštěvy v HoboSoftu, kontrolu pacienta, potvrzení předvyplnění a ruční uložení v originálním formuláři.
+
+Jde o pilotní propojení přes zobrazenou stránku. Změny rozložení v HoboSoftu mohou vyžadovat úpravu doplňku. Před použitím na recepci ověřte přesnost přenosu na zkušebním rozvrhu. Prázdné místo nepotvrzuje dostupnost křesla.

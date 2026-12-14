@@ -16,6 +16,7 @@ import prices
 import collaboration
 import presence
 import notices
+import diary
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs
@@ -36,10 +37,11 @@ def homepage(root):
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
     names=('scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','screen')
+           'notices','presence','accounts','assignments','messenger','install','diary','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
     style+=b'\n'+(root/'ui'/'install.css').read_bytes()
+    style+=b'\n'+(root/'ui'/'diary.css').read_bytes()
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
             .replace(b'/*PORTAL_CSS*/',style,1)
@@ -53,6 +55,15 @@ def workspace_page(root, name):
     end=src.index('\n})();',start)+len('\n})();')
     client='\n;\n'.join((root/'ui'/f).read_text(encoding='utf-8') for f in ('notices.js','presence.js'))
     style=(root/'ui'/'notices.css').read_text(encoding='utf-8')
+    if name=='vedeni.html':
+        # Keep the planning simulator and external calendar separate.
+        marker="function agenda(p){"
+        line='return `<div class="stack">'
+        pos=src.index(line,src.index(marker))+len(line)
+        src=src[:pos]+"""
+        <div class="card between"><div><h2>Diář HoboSoft</h2>
+        <p class="muted small">Níže jsou modelové návštěvy. Skutečné objednávky upravujte v HoboSoftu.</p></div>
+        <a class="btn" href="/#diar">Přejít do diáře ${ic('arrow-right')}</a></div>"""+src[pos:]
     return (src[:start]+client+src[end:]).replace('</head>','<style>'+style+'</style></head>',1)
 
 MODULES = set(SECTIONS)
@@ -211,9 +222,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
             require(self.same_origin(token),403,'Nepodařilo se ověřit adresu portálu. Otevřete původní odkaz v nové kartě a zkuste to znovu.')
             require(self.headers.get_content_type()=='application/json',415,'Očekáváme data JSON.')
             length=int(self.headers.get('Content-Length','0'))
-            maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 16384
+            maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path=='/api/diar' else 16384
             require(1<=length<=maximum,413,'Neplatná velikost dat.')
-            data=json.loads(self.rfile.read(length).decode(),parse_constant=lambda k:None)
+            data=json.loads(self.rfile.read(length).decode(),parse_constant=None if path=='/api/diar' else lambda k:None)
             require(type(data) is dict,400,'Neplatný obsah požadavku.')
             if path in ('/api/bootstrap','/api/register'):
                 for key in ('name','role'):
@@ -287,6 +298,27 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path in ('/api/diar','/diar/prenos.zip'):
+            require(can('diar'))
+            require(not urlsplit(self.path).query,400,'Neplatný požadavek.')
+            if path=='/diar/prenos.zip':
+                require(not post and can('edit_diar'))
+                return self.reply((root/'diar.zip').read_bytes(),mime='application/zip',filename='Ambroz-prenos-terminu.zip')
+            if not post:
+                return self.reply({**diary.read(app.data),'edit':can('edit_diar'),'uid':uid})
+            require(can('edit_diar'))
+            self.limit('diary:'+str(uid),35)
+            require(type(data.get('uid')) is int and data['uid']==uid,403,'Přihlášený účet se změnil.')
+            require(set(data)=={'uid','grid','revision'},400,'Neplatné údaje pro přenos.')
+            require(type(data['revision']) is int and data['revision']>=0,400,'Ověřte verzi přehledu.')
+            require(data['grid'] is not None or admin)
+            with app.access_lock:
+                require(auth.user(token)==user,403,'Přístup se změnil. Obnovte stránku.')
+                try:
+                    result=diary.change(app.data,data['revision'],data['grid'])
+                except diary.Conflict:
+                    raise RequestError(409,'Přehled se mezitím změnil. Zkontrolujte ho a spusťte nový náhled.')
+            return self.reply({**result,'uid':uid,'edit':True})
         if path=='/api/mobile':
             if post:
                 self.limit('mobile:'+str(uid),30)
