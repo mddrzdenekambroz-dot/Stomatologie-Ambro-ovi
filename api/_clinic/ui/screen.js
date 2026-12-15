@@ -7,6 +7,7 @@ const modules={
  attendance:['Moje docházka','Vlastní měsíční výkaz a jeho tisk.','calendar-days'],
  submit:['Odeslání výkazu','Účetní a kopie majiteli.','send'],
  diar:['Diář HoboSoft','Obsazenost ordinací a přístup do on-line diáře.','calendar-days'],
+ ceniky:['Ceníky','Základní ceny pro pacienty k tisku a stažení.','book-open'],
  agenda:['Program ordinací','Ordinační doba a přestávky.','calendar-clock'],
  shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
  stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
@@ -386,6 +387,43 @@ async function updateInbox(){
   }
  }catch{/* The links remain usable when the summary is temporarily unavailable. */}
 }
+function priceDate(){
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date())
+ const warning=today<'2026-10-01'?'Ceníky zatím neplatí.':today>'2027-09-30'?'Platnost ceníků skončila.':''
+ const status=$('priceStatus')
+ if(status&&status.textContent!==warning){
+  status.textContent=warning
+  status.hidden=!warning
+ }
+}
+function priceLists(site,head){
+ const lists=[
+  ['stomatologie','Stomatologie','16 výkonů'],
+  ['ortodoncie','Ortodoncie','5 variant'],
+  ['hygiena','Dentální hygiena','9 výkonů'],
+  ['vse','Všechny ceníky','Všechny tři obory']
+ ]
+ site.innerHTML=head('Ceníky','Základní ceny pro pacienty od 1. 10. 2026 do 30. 9. 2027')+`
+  <div class="stack priceLists">
+   <div id="priceStatus" class="note amber" role="status" hidden></div>
+   <div class="card">
+    ${lists.map(([id,title,detail])=>{
+     const all=id==='vse',href='/ceniky/'+id+'.pdf'
+     return `<section class="between priceItem">
+      <div class="row"><span class="priceDoc" aria-hidden="true">PDF</span>
+       <div><h2>${title}</h2><p>${detail} · ${all?'3 strany':'1 strana'} A4</p></div></div>
+      <div class="priceActions">
+       <a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer" aria-label="Otevřít k tisku · ${title} (PDF v nové kartě)">${ic('external-link')} Otevřít k tisku</a>
+       <a class="btn" href="${href}?download=1" download aria-label="Stáhnout PDF · ${title}">${ic('download')} Stáhnout</a>
+      </div>
+     </section>`
+    }).join('')}
+   </div>
+   <div class="between"><p>V otevřeném PDF zvolte <b>Tisk</b>. Pokud se soubor stáhne, otevřete ho ze stažených souborů.</p>
+   <a href="https://www.ambroz-dental.cz/cenik/" target="_blank" rel="noopener noreferrer">Ceník na webu kliniky ${ic('arrow-up-right')}</a></div>
+  </div>`
+ priceDate()
+}
 let releasePresence
 async function render(){
  if(!user)return
@@ -419,6 +457,11 @@ async function render(){
   return
  }
  if(page==='obedy'){await meals.open();return}
+ if(page==='ceniky'){
+   if(can('ceniky'))priceLists(site,head)
+   else site.innerHTML=head('Ceníky','K ceníkům nemáte přístup. Může vám ho povolit správce portálu.')
+   return
+ }
  if(page==='diar'){
    if(can('diar'))await clinicDiary.open(site,head)
    else site.innerHTML=head('Diář HoboSoft','Přístup k diáři vám může povolit správce portálu.')
@@ -435,12 +478,13 @@ async function render(){
    const cards=[]
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
    if(can('diar'))cards.push(tile('#diar',...modules.diar))
+   if(can('ceniky'))cards.push(tile('#ceniky',...modules.ceniky))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
    if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
    if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
    if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
-   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
+   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
    ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}Pro účet správce doporučujeme dvoufázové ověření.</div><button id="securityStart">Nastavit ověření ${ic('arrow-right')}</button></div>`:''}
    <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
@@ -474,6 +518,7 @@ async function init(){
 }
 async function checkSession(){
  if(document.hidden||!user||$('securitySubmit')?.disabled)return
+ if(page==='ceniky')priceDate()
  const mfaBefore=user.mfa
  try{const latest=await call('state')
  if($('securitySubmit')?.disabled||mfaBefore!==user.mfa)return

@@ -17,3 +17,9 @@ __pycache__/
 *.pyc
 soukrome/
 cloud-state/
+
+# Basic price lists from the public clinic website
+!/api/_clinic/ceniky/stomatologie.pdf
+!/api/_clinic/ceniky/ortodoncie.pdf
+!/api/_clinic/ceniky/hygiena.pdf
+!/api/_clinic/ceniky/vse.pdf

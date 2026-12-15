@@ -29,6 +29,7 @@ const accounts=(()=>{
   const edit=keys.filter(k=>perms.includes('edit_'+k))
   const lines=[perms.includes('submit')?'Docházka s odesláním':perms.includes('attendance')?'Vlastní docházka':'']
   lines.push(...allowed(perms))
+  if(perms.includes('ceniky'))lines.push(modules.ceniky[0])
   if(read.length)lines.push('Čtení ('+read.length+')')
   if(edit.length)lines.push('Správa ('+edit.length+')')
   return lines.filter(Boolean).join(' · ')||'Pouze obědy'
@@ -156,6 +157,7 @@ const accounts=(()=>{
       <label>${check('attendance','Moje docházka')}<span>Moje docházka<small>Vyplnit a vytisknout vlastní výkaz.</small></span></label>
       <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Odeslat výkaz účetní s kopií majiteli.</small></span></label>
       ${Object.entries(personal).map(([key,title])=>`<label><input type="checkbox" name="${key}" aria-label="${title}" ${u.permissions.includes('no_'+key)?'':'checked'}><span>${title}<small>${key==='chat'?'Psát kolegům a vytvářet skupiny.':'Zadávat a přijímat osobní úkoly.'}</small></span></label>`).join('')}
+      <label class="ac-prices">${check('ceniky','Ceníky')}<span>Ceníky<small>Otevřít, tisknout a stáhnout ceníky pro pacienty.</small></span></label>
     </div>
     <div class="ac-grid">
      <div class="ac-heading"><b>Týmové přehledy</b><span>Vidět</span><span>Spravovat</span></div>

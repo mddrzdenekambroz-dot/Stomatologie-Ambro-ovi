@@ -29,6 +29,9 @@ MOBILE_FILES={
     '/.well-known/assetlinks.json': ('assetlinks.json','application/json'),
 }
 
+# Unlike MOBILE_FILES these documents require a session and a separate read permission.
+PRICE_LISTS={f'/ceniky/{key}.pdf':key+'.pdf' for key in ('stomatologie','ortodoncie','hygiena','vse')}
+
 # The Windows package has a standalone page. The cloud package uses reviewable
 # text modules and shares the public font faces already bundled in the manager.
 @lru_cache(maxsize=2)
@@ -109,7 +112,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.connection.settimeout(20)
-    def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
+    def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None,*,inline=False):
         # On Vercel the adapter commits the encrypted snapshot before reaching here.
         pending=getattr(self,'team_delivery',None)
         if pending and 200<=status<300:
@@ -146,7 +149,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
             policy='SameSite=Lax'+('; Secure' if self.server.secure else '')
             if self.server.preview:policy='SameSite=None; Secure; Partitioned'
             self.send_header('Set-Cookie',f'ambroz_sid={cookie}; Path=/; HttpOnly; {policy}; Max-Age={28800 if cookie else 0}')
-        if filename:self.send_header('Content-Disposition','attachment; filename="'+filename+'"')
+        if filename:
+            disposition='inline' if inline else 'attachment'
+            self.send_header('Content-Disposition',disposition+'; filename="'+filename+'"')
         self.end_headers()
         if self.command!='HEAD':self.wfile.write(data)
     def page(self,source):
@@ -298,6 +303,17 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path in PRICE_LISTS:
+            require(can('ceniky'))
+            require(self.command in ('GET','HEAD'),405,'Ceníky jsou pouze ke čtení.')
+            require(self.headers.get('Sec-Fetch-Site') in (None,'none','same-origin'))
+            if 'Origin' in self.headers:require(self.same_origin(token))
+            query=urlsplit(self.path).query
+            require(query in ('','download=1'),400,'Neplatný požadavek.')
+            name=PRICE_LISTS[path]
+            doc=root/'ceniky'/name
+            require(doc.is_file(),404,'Ceník není dostupný.')
+            return self.reply(doc.read_bytes(),mime='application/pdf',filename='Ambroz-cenik-'+name,inline=not query)
         if path in ('/api/diar','/diar/prenos.zip'):
             require(can('diar'))
             require(not urlsplit(self.path).query,400,'Neplatný požadavek.')

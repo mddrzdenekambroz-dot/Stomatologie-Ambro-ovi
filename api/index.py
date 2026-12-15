@@ -18,7 +18,8 @@ static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf
 static=static.union(portal.MOBILE_FILES)
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/assignments','/api/chat','/api/inbox','/api/presence',
-    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html'))
+    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html',
+    *portal.PRICE_LISTS))
 
 def verify_storage(snapshot, digest, supplied):
     """Pre-activation check, restricted to a separate private, non-account object."""
@@ -88,7 +89,7 @@ class handler(portal.ClinicHandler):
         if name.lower()=='referrer-policy':value='no-referrer'
         return super().send_header(name,value)
 
-    def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None):
+    def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None,*,inline=False):
         state=getattr(self,'snapshot',None)
         persist_limit=status==400 and getattr(self,'save_auth_limit',False)
         if state and self.command=='POST' and self.route not in ('/api/price','/api/presence') and (200<=status<300 or persist_limit) and not self.committed:
@@ -102,7 +103,7 @@ class handler(portal.ClinicHandler):
                 print('Portal: failed to commit private snapshot',flush=True)
                 return super().reply({'error':'Uložení se nepodařilo potvrdit. Obnovte stránku a zkontrolujte stav.'},503)
         if cookie is not None and not self.committed:cookie=None
-        return super().reply(obj,status,mime,cookie,filename)
+        return super().reply(obj,status,mime,cookie,filename,inline=inline)
 
     def do_GET(self):
         real=self.server

@@ -55,3 +55,9 @@ V části `/#diar` se zobrazuje diář. Správce přiděluje zobrazení obsazeno
 Stažitelný doplněk pro Chrome a Edge obsahuje zdrojové soubory v `api/_clinic/diar.zip`. Návod je v POSTUP.txt. Po spárování vybrané karty se kontroluje vykreslená časová mřížka přibližně po minutě. Na server se přenáší jen poslední přehled dnů, intervalů a čísel sloupců. Při změně období je potřeba nový náhled. Přesun vyžaduje otevření správné návštěvy v HoboSoftu, kontrolu pacienta, potvrzení předvyplnění a ruční uložení v originálním formuláři.
 
 Jde o pilotní propojení přes zobrazenou stránku. Změny rozložení v HoboSoftu mohou vyžadovat úpravu doplňku. Před použitím na recepci ověřte přesnost přenosu na zkušebním rozvrhu. Prázdné místo nepotvrzuje dostupnost křesla.
+
+## Ceníky
+
+V části `/#ceniky` lze otevřít k tisku nebo stáhnout [základní ceny kliniky](https://www.ambroz-dental.cz/cenik/) po oborech i společně. Správce má přístup automaticky. Zaměstnancům jej povolí v části Účty a oprávnění zaškrtnutím volby Ceníky (`ceniky`). Pracovní pozice přístup neuděluje.
+
+PDF v `api/_clinic/ceniky/` platí od 1. 10. 2026 do 30. 9. 2027. Portál mimo toto období zobrazí upozornění podle pražského času. Ceny se z webu neaktualizují automaticky. Při změně nahraďte všechny čtyři soubory včetně společného `vse.pdf` a upravte údaje o platnosti a počtech položek v `ui/screen.js`.

@@ -486,3 +486,25 @@ dialog form{margin-top:16px}
   #chatPanel textarea,#chatPanel input[type=text],#chatPanel input[name=title]{font-size:16px}
   #chatPanel .msgFoot button{width:100%}
 }
+
+.ac-own .ac-prices{grid-column:1/-1}
+.priceLists{margin-bottom:36px;font-size:13px}
+.priceLists .card{padding:0;overflow:hidden}
+.priceItem{padding:21px 24px;border-bottom:1px solid var(--line);gap:15px}
+.priceItem .row{gap:16px}
+.priceItem h2{font-size:19px}
+.priceItem p{margin-top:4px}
+.priceDoc{display:grid;place-items:end center;width:40px;height:49px;padding:0 0 7px;background:var(--pale);color:var(--deep);font:bold 11px Inter,Arial,sans-serif;letter-spacing:.03em;border-radius:4px;position:relative;clip-path:polygon(0 0,28px 0,100% 12px,100% 100%,0 100%)}
+.priceDoc::after{content:"";position:absolute;top:0;right:0;border-bottom-left-radius:3px;width:12px;height:12px;background:#d9c9ae}
+.priceActions{display:flex;gap:10px}
+.priceActions .btn{min-height:44px}
+.priceItem:last-child{background:#34322e;color:white;border:0}
+.priceItem:last-child p{color:#eee8df}
+.priceItem:last-child .primary{background:#e8c994;color:#34322e;border-color:#e8c994}
+.priceItem:last-child .primary:hover{background:#f3dab0}
+@media(max-width:680px){
+ .priceItem{padding:16px}
+ .priceItem h2{font-size:17px}
+ .priceActions{width:100%;gap:8px}
+ .priceActions .btn{padding:9px 5px;flex:auto;gap:5px;font-size:12px}
+}
