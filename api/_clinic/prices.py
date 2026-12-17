@@ -1,4 +1,5 @@
 """Read public product metadata from supported suppliers. No accounts or orders."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 import http.client
@@ -15,6 +16,12 @@ from shared_ops import valid_ean
 
 _HOST = {'medplus': 'www.medplus.cz', 'dv': 'dentalversender.de',
          'top': 'www.topdentalcz.cz', 'edenta': 'edenta.eu'}
+SEARCH_LINKS = {
+    'medplus': 'https://www.medplus.cz/hledani?q={ean}',
+    'dv': 'https://dentalversender.de/de/search?q={ean}',
+    'top': 'https://www.topdentalcz.cz/nalezene-produkty/{ean}/',
+    'edenta': 'https://edenta.eu/search-result?search_query={ean}',
+}
 _SLUG = r'[a-z0-9][a-z0-9_-]{1,253}'
 _ROUTES = {
     'medplus': re.compile('/'+_SLUG+'/?'),
@@ -64,12 +71,17 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _download(shop, url):
+    return _fetch(canonical(shop, url))
+
+
+def _fetch(url):
+    """Only called with canonical product URLs or fixed numeric search URLs."""
     # A fresh opener has no cookies, sign-in or automatic redirects.
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     client = build_opener(_NoRedirect(), HTTPSHandler(context=context))
-    request = Request(canonical(shop, url), headers={'Accept':'text/html', 'Accept-Encoding':'identity',
-                                                   'User-Agent':'ClinicStock/1.0 (public product prices)'})
+    request = Request(url, headers={'Accept':'text/html', 'Accept-Encoding':'identity',
+                                    'User-Agent':'ClinicStock/1.0 (public product prices)'})
     try:
         deadline = time.monotonic() + _TIMEOUT
         with client.open(request,timeout=_TIMEOUT) as response:
@@ -118,6 +130,8 @@ class _Page(HTMLParser):
             self._add('canonical', attrs.get('href'))
         elif tag == 'link' and attrs.get('rel')=='alternate' and attrs.get('hreflang')=='cs':
             self._add('cs',attrs.get('href'))
+        elif prop == 'availability':
+            self._add('availability', attrs.get('href') or attrs.get('content'))
         elif prop in ('price','pricecurrency','name',*_GTINS):
             if attrs.get('content') is not None:
                 self._add(prop, attrs['content'])
@@ -167,7 +181,7 @@ def _price(value, descriptions=()):
     return price
 
 
-def _structured(shop, fields, url, codes):
+def _structured(shop, fields, url, codes, availability):
     products = []
     for script in fields.get('ld', ()):
         doc = json.loads(script)
@@ -186,6 +200,8 @@ def _structured(shop, fields, url, codes):
     currency = offer.get('priceCurrency')
     if offer.get('@type')!='Offer' or currency not in currencies[shop]:
         raise ValueError(_MISSING)
+    if offer.get('availability'):
+        availability.append(offer['availability'])
     if offer.get('url'):
         _same_product(shop, url, offer['url'])
     requested = urlsplit(url).query.removeprefix('itemId=')
@@ -212,7 +228,7 @@ def _same_product(shop, url, declared):
         raise ValueError('Odkaz a údaje e-shopu neodpovídají stejné variantě.')
 
 
-def _extract(shop, url, ean, html):
+def _extract(shop, url, ean, html, *, automatic=False):
     page = _Page()
     page.feed(html)
     page.close()
@@ -221,8 +237,16 @@ def _extract(shop, url, ean, html):
     for link in canonical_links:
         _same_product(shop, url, link)
     codes = [v for k in _GTINS for v in fields.get(k, ())]
+    availability = list(fields.get('availability', ()))
     if shop != 'medplus':
-        name, price, currency, note = _structured(shop, fields, url, codes)
+        product_codes, product_stock = [], []
+        name, price, currency, note = _structured(shop, fields, url, product_codes, product_stock)
+        # A related item elsewhere in the HTML may also expose an EAN or stock
+        # status. The selected JSON-LD product/offer must provide both itself.
+        if automatic and (not product_codes or not product_stock):
+            raise ValueError(_MISSING)
+        codes.extend(product_codes)
+        availability.extend(product_stock)
     else:
         name = _one(fields.get('name', ()))
         currency = _one(fields.get('pricecurrency', ()))
@@ -241,6 +265,10 @@ def _extract(shop, url, ean, html):
         raise ValueError('E-shop neposkytl platný kód EAN-8 nebo EAN-13. Ověřte výrobek ručně.')
     if ean and source and ean != source:
         raise ValueError('EAN v e-shopu nesouhlasí se skladovou položkou. Zkontrolujte výrobek i balení.')
+    if automatic and (not source or not availability or any(
+            state not in ('https://schema.org/InStock', 'http://schema.org/InStock', 'InStock')
+            for state in availability)):
+        raise ValueError(_MISSING)
     if not source or not ean:
         note += ' Shodu EAN nelze ověřit.'
     note += ' Zkontrolujte variantu a počet kusů v balení.'
@@ -256,3 +284,84 @@ def quote(shop, url, ean=''):
         return _extract(shop, url, ean, _download(shop, url))
     except (json.JSONDecodeError, RecursionError, OverflowError, AssertionError, UnicodeError):
         raise ValueError(_MISSING) from None
+
+
+def search_links(ean):
+    if not valid_ean(ean):
+        raise ValueError('Zkontrolujte kód EAN-8 nebo EAN-13 u skladové položky.')
+    return {shop: template.format(ean=ean) for shop, template in SEARCH_LINKS.items()}
+
+
+class _SearchResults(HTMLParser):
+    """Read only product links. A search result is never itself a trusted quote."""
+    def __init__(self, shop):
+        super().__init__()
+        self.shop = shop
+        self.product_heading = False
+        self.nuxt = False
+        self.url = None
+
+    def candidate(self, href):
+        if self.url or not href:
+            return
+        if href.startswith('/') and not href.startswith('//'):
+            href = 'https://' + _HOST[self.shop] + href
+        try:
+            self.url = canonical(self.shop, href)
+        except ValueError:
+            pass
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = (attrs.get('class') or '').split()
+        if tag == 'h3':
+            self.product_heading = 'product-name' in classes
+        if tag == 'script' and self.shop == 'dv':
+            self.nuxt = attrs.get('type') == 'application/json' and attrs.get('id') == '__NUXT_DATA__'
+        if tag == 'a' and (
+                (self.shop == 'medplus' and 'list-products__item__title' in classes)
+                or (self.shop == 'edenta' and 'product-miniature__title' in classes)
+                or (self.shop == 'top' and self.product_heading)
+                or self.shop == 'dv'):
+            self.candidate(attrs.get('href'))
+
+    def handle_endtag(self, tag):
+        if tag == 'h3':
+            self.product_heading = False
+        if tag == 'script':
+            self.nuxt = False
+
+    def handle_data(self, data):
+        # Dentalversender renders its variant links in a flat Nuxt JSON array.
+        if self.nuxt and not self.url:
+            links = json.loads(data)
+            if isinstance(links, list):
+                for value in links:
+                    if isinstance(value, str) and value.startswith('/de/p/') and '?itemId=' in value:
+                        self.candidate(value)
+                        if self.url:
+                            break
+
+
+def _find_product(shop, link, ean):
+    # At most one search and one product request per supplier. Reject partial
+    # or unverified matches even if there is only one item in the results.
+    try:
+        page = _SearchResults(shop)
+        page.feed(_fetch(link))
+        page.close()
+        if page.url:
+            html = _download(shop, page.url)
+            return dict(shop=shop, **_extract(shop, page.url, ean, html, automatic=True))
+    except (ValueError, RecursionError, OverflowError, AssertionError):
+        # Search links stay available even when a supplier's markup changes.
+        pass
+    return None
+
+
+def lookup(ean):
+    links = search_links(ean)
+    with ThreadPoolExecutor(max_workers=len(links)) as pool:
+        jobs = [pool.submit(_find_product, shop, link, ean) for shop, link in links.items()]
+        offers = [offer for job in jobs if (offer := job.result())]
+    return {'offers': offers, 'links': links}

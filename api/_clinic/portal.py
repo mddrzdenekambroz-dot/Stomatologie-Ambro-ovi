@@ -13,6 +13,7 @@ import access
 import economic_access
 import posta
 import prices
+import purchase
 import collaboration
 import presence
 import notices
@@ -44,12 +45,13 @@ def homepage(root):
     template=(root/'portal.html').read_bytes()
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
-    names=('scan','meals','shared_ops','shared_team','shared_shifts','module_view',
+    names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
            'notices','presence','accounts','assignments','messenger','install','diary','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
     style+=b'\n'+(root/'ui'/'install.css').read_bytes()
     style+=b'\n'+(root/'ui'/'diary.css').read_bytes()
+    style+=b'\n'+(root/'ui'/'scanner.css').read_bytes()
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
             .replace(b'/*PORTAL_CSS*/',style,1)
@@ -63,7 +65,14 @@ def workspace_page(root, name):
     end=src.index('\n})();',start)+len('\n})();')
     client='\n;\n'.join((root/'ui'/f).read_text(encoding='utf-8') for f in ('notices.js','presence.js'))
     style=(root/'ui'/'notices.css').read_text(encoding='utf-8')
+    src=src[:start]+client+src[end:]
     if name=='vedeni.html':
+        def ui(filename):
+            return (root/'ui'/filename).read_text(encoding='utf-8')
+        scanner=ui('ean-reader.js')+'\n;\n'+ui('scan.js')
+        stock=ui('purchase.js').replace('/*SHOP_SEARCHES*/null',js(prices.SEARCH_LINKS),1)
+        src=src.replace('/*STOCK_SCANNER*/',scanner,1).replace('/*STOCK_PURCHASE*/',stock,1)
+        style+='\n'+ui('scanner.css')+'\n'+ui('purchase.css')
         # Keep the planning simulator and external calendar separate.
         marker="function agenda(p){"
         line='return `<div class="stack">'
@@ -72,7 +81,7 @@ def workspace_page(root, name):
         <div class="card between"><div><h2>Diář HoboSoft</h2>
         <p class="muted small">Níže jsou modelové návštěvy. Skutečné objednávky upravujte v HoboSoftu.</p></div>
         <a class="btn" href="/#diar">Přejít do diáře ${ic('arrow-right')}</a></div>"""+src[pos:]
-    return (src[:start]+client+src[end:]).replace('</head>','<style>'+style+'</style></head>',1)
+    return src.replace('</head>','<style>'+style+'</style></head>',1)
 
 MODULES = set(SECTIONS)
 SEED = 'const profileSeed={"id":"custom","name":"","role":""};'
@@ -408,9 +417,13 @@ class ClinicHandler(BaseHTTPRequestHandler):
             return self.reply(result)
         if post and path=='/api/price':
             require(admin)
-            require(set(data)=={'shop','url','ean'} and all(isinstance(v,str) for v in data.values()),400,'Zkontrolujte adresu a kód výrobku.')
-            self.limit('price:'+str(uid),60)
-            reply=prices.quote(data['shop'],data['url'],data['ean'])
+            if set(data)=={'ean'}:
+                self.limit('ean:'+str(uid),40)
+                reply=prices.lookup(data['ean'])
+            else:
+                require(set(data)=={'shop','url','ean'} and all(isinstance(v,str) for v in data.values()),400,'Zkontrolujte adresu a kód výrobku.')
+                self.limit('price:'+str(uid),60)
+                reply=prices.quote(data['shop'],data['url'],data['ean'])
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
             return self.reply(reply)
         if post and path=='/api/security':
@@ -527,6 +540,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 for text in snapshots.values():
                     require(isinstance(text,str),400,'Neplatná data oddílu.')
                     safe=Safe();safe.feed(text);safe.close()
+                if 'purchaseCart' in db:
+                    purchase.validate_cart(db['purchaseCart'])
                 version=access.persist(app.data,uid,data.get('revision'),db,snapshots)
                 changes=[]
                 ops=db.get('ops')

@@ -36,7 +36,27 @@ Gmail posílá jedinou přílohu PDF, kterou server sestavuje z ověřených ř�
 
 Nové měsíční výkazy používají půlhodinové intervaly. Oběd mezi 12 a 13 hodinou se do pracovní doby započte jednou v rozsahu směny. Dříve odeslané výkazy ponechávají původní hodnoty. Podrobný postup pro Gmail najdete v portálu v části Odeslané výkazy nebo na cestě `/navod-gmail.pdf`.
 
-Čtečka a ruční vstup přijímají EAN-8 a EAN-13. Kamera potřebuje HTTPS, souhlas uživatele a podporu BarcodeDetector v prohlížeči. Snímky zůstávají na zařízení. Skladníci vidí zásobu a kódy, k úpravám je nutné právo spravovat sklad. Ceny a tlačítka pro nákup jsou dostupné pouze správci. Nabídky se načítají z konkrétních veřejných stránek čtyř dodavatelů bez přihlášení. Automatická kontrola běží při otevření skladu po 24 hodinách a vyžaduje uložený odkaz na produkt. U neveřejných cen použijte ruční zadání. Návrh nákupu je CSV k ruční kontrole. Portál žádné zboží neobjednává.
+### Skenování ve skladu
+
+Otevřete **Sklad a nákupy → Kamerou** na `/vedeni#sklad` (správce) nebo **Sklad** na `/#stock` (zaměstnanec). Povolte kameru na webu HTTPS. Zaberte jediný EAN-8 nebo EAN-13 včetně bílých okrajů. Při neostrém obrazu oddalte telefon, vyberte jiný zadní objektiv, případně přisviťte. Prohlížeč musí dané ovládání zpřístupnit. Čtečka nejprve požádá o zadní kameru a po ruční změně si na tomto zařízení zapamatuje vybranou kameru. Po načtení, skrytí stránky nebo po 90 sekundách ji vypne.
+
+Volba **Z fotky** načte snímek z telefonu. Lze také zadat číslo ručně nebo hardwarovou čtečkou a potvrdit klávesou Enter. Kontroluje se délka a kontrolní číslice. Snímky zůstávají na zařízení. Pokud prohlížeč nemá funkční `BarcodeDetector`, kód zpracuje [zabudovaná čtečka ZXing](api/_clinic/ui/ean-reader/README.md).
+
+### Nákup podle EAN
+
+Pouze správce vidí ceny a košík. Při skenování ve vedení se veřejné vyhledávání dotáže na samotný EAN u Medplus, TOPDENTAL Česko, Dentalversender a Edenta. Každý obchod se kontroluje bez přihlášení, nejvýše první nalezený produkt. Nová automatická nabídka musí mít shodný EAN, jednoznačnou cenu v podporované měně a údaj o dostupnosti skladem. Pokud se shodu nepodaří ověřit, použijte odkazy na vyhledávání u dodavatelů. Neznámý EAN lze přiřadit k materiálu nebo založit novou kartu. Zaměstnanecká čtečka kontroluje pouze sklad a k úpravám potřebuje právo spravovat sklad.
+
+Po kontrole varianty a počtu kusů upravte počet balení a zvolte **Do košíku kliniky**. U nízkých zásob vychází návrh z dvojnásobku minima, pokud jedna skladová jednotka odpovídá jednomu balení. U ostatních položek a otevřených objednávek začíná na jednom balení. V košíku se při opakovaném vložení téhož EAN u stejného dodavatele počet nahradí. Košík se ukládá s daty vedení, seskupuje zboží podle obchodů a ceny sčítá samostatně podle měn. Položky bez ceny se do částky nezapočítají.
+
+**Otevřít výrobek** vede do obchodu. Tam ověřte konečnou cenu, DPH, dopravu a dostupnost, vložte zboží do svého košíku a potvrďte objednávku. Přenos do košíků dodavatelů není automatický. Portál zboží neobjednává a jeho vlastní košík nemění zásoby ani evidenci objednávek.
+
+V **Ceny a e-shopy** lze dál ukládat odkazy na konkrétní zboží nebo zadávat neveřejné ceny ručně. Automatická kontrola uložených nabídek s odkazem běží při otevření skladu po 24 hodinách. Uložená cena může být starší. Samostatný návrh nákupu lze exportovat do CSV.
+
+### Ověření čtečky a nákupů
+
+Testy vyžadují Python 3.12, závislosti projektu, Python Playwright a Chromium (systémové `chromium` nebo `python -m playwright install chromium`). Spusťte `python -m unittest discover -s tests -v`. Testy používají dočasná data a simulované odpovědi obchodů.
+
+Pro kontrolu na telefonu vyzkoušejte známý obal v dobrém světle, změnu objektivu, zastavení kamery, načtení fotky a opakovaný sken. Zkontrolujte kód, balení a měnu. Vložte dvě balení do košíku kliniky, obnovte stránku, ověřte počet a zkušební řádek odeberte. Nevytvářejte objednávku. Ve skladu zaměstnance ověřte, že se po stejném skenu ceny ani košík nezobrazí.
 
 ## Omezení pilotu
 

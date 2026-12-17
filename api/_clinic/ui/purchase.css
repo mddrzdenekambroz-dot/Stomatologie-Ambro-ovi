@@ -1,0 +1,22 @@
+.purchase{overflow-wrap:anywhere}
+.purchase .btn,.purchase .link{min-height:44px}
+.purchase select,.purchase input[type=number]{font-size:16px;min-height:44px}
+.purchase input[type=number]{width:100px}
+.scanQty{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px}
+.scanShops,.scanChoice .row,.scanChoice .stockCheck,#cartUnpriced,#scanShop{margin-top:10px}
+.scanChoice .primary,.scanShops a{flex:auto}
+.scanChoice .offerCost{margin-top:7px}
+#scanOffers:empty{display:none}
+.basketGroup{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.basketGroup h3{background:var(--soft);padding:12px 14px;color:var(--accent)}
+.basketLine{display:grid;gap:9px;padding:14px;border-top:1px solid var(--line)}
+.basketLine p{line-height:1.55}
+.basketLine>.row{justify-content:space-between}
+.basketLine .link{color:var(--red)}
+@media(max-width:480px){
+  dialog:has(.purchase){padding:16px}
+  .scanChoice .btn{width:100%}
+}
+.purchase a.btn{color:var(--accent)}
+.scanPrivacy{font-size:12px;padding:7px 4px 0}
+#cartSync{color:var(--accent)}

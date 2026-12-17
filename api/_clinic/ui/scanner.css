@@ -1,0 +1,28 @@
+/* Shared scanner controls for the portal and management stock views. */
+.eanScanActions button[data-scan-submit]{color:#79592a;background:white}
+.eanScanActions button[data-scan-submit]:hover{background:#f1eadc}
+.eanScanActions button[data-scan-camera][aria-pressed=false],.eanTools button[aria-pressed=true]{background:#806030;border-color:#806030;color:white}
+.eanScanActions button[data-scan-camera][aria-pressed=false]:hover{background:#694c25}
+.eanTools{display:flex;align-items:end;gap:8px;max-width:520px;margin:12px auto 0}
+.eanTools label{display:grid;gap:4px;flex:1;min-width:0;font-size:12px;font-weight:600;color:#54452f}
+.eanTools select,.eanTools button{min-width:0;min-height:44px;background:white;border:1px solid #d8cdbb;color:#54452f;border-radius:9px;padding:8px 10px}
+.eanTools select{width:100%;font-size:16px;text-overflow:ellipsis}
+.eanTools button{font-size:13px;font-weight:620}
+.eanScanFrame video{max-height:min(56vh,480px)}
+@container (max-width:535px){
+  .eanScanBar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .eanScanBar label{grid-column:1}
+  .eanScanActions{display:contents}
+  .eanScanActions button[data-scan-submit]{grid-column:2;grid-row:1}
+  .eanScanActions button[data-scan-photo]{min-width:105px}
+  .eanScanBar input::placeholder{font-size:12px}
+}
+@container (max-width:275px){
+  .eanScanActions button:not([data-scan-camera]) svg{display:none}
+  .eanScanActions button[data-scan-photo]{min-width:0}
+  .eanScanBar input{padding:8px;letter-spacing:normal}
+}
+@container (max-width:225px){
+  .eanScanBar{display:flex}
+  .eanScanActions button,.eanScanActions button[data-scan-photo]{flex:1 1 100%;min-width:0}
+}
