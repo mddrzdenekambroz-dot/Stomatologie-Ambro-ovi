@@ -19,7 +19,7 @@ static=static.union(portal.MOBILE_FILES)
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/assignments','/api/chat','/api/inbox','/api/presence',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html',
-    *portal.PRICE_LISTS))
+    *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
 def verify_storage(snapshot, digest, supplied):
     """Pre-activation check, restricted to a separate private, non-account object."""

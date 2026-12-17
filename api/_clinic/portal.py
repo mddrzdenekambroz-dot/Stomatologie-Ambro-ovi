@@ -32,6 +32,11 @@ MOBILE_FILES={
 # Unlike MOBILE_FILES these documents require a session and a separate read permission.
 PRICE_LISTS={f'/ceniky/{key}.pdf':key+'.pdf' for key in ('stomatologie','ortodoncie','hygiena','vse')}
 
+# Unfilled personnel templates are served only to a signed-in administrator.
+HR_TEMPLATES={f'/vzory/{name}':name for name in (
+    'Vzor_Mlcenlivost.docx','Vzor_Pracovni_napln_zubni_instrumentarky.docx')}
+HR_TEMPLATE_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
 # The Windows package has a standalone page. The cloud package uses reviewable
 # text modules and shares the public font faces already bundled in the manager.
 @lru_cache(maxsize=2)
@@ -303,6 +308,16 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path in HR_TEMPLATES:
+            require(admin)
+            require(self.command in ('GET','HEAD'),405,'Vzory jsou pouze ke stažení.')
+            require(self.headers.get('Sec-Fetch-Site') in (None,'none','same-origin'))
+            if 'Origin' in self.headers:require(self.same_origin(token))
+            require(not urlsplit(self.path).query,400,'Neplatný požadavek.')
+            name=HR_TEMPLATES[path]
+            doc=root/'vzory'/name
+            require(doc.is_file(),404,'Vzor dokumentu není dostupný.')
+            return self.reply(doc.read_bytes(),mime=HR_TEMPLATE_MIME,filename=name)
         if path in PRICE_LISTS:
             require(can('ceniky'))
             require(self.command in ('GET','HEAD'),405,'Ceníky jsou pouze ke čtení.')

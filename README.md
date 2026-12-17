@@ -61,3 +61,9 @@ Jde o pilotní propojení přes zobrazenou stránku. Změny rozložení v HoboSo
 V části `/#ceniky` lze otevřít k tisku nebo stáhnout [základní ceny kliniky](https://www.ambroz-dental.cz/cenik/) po oborech i společně. Správce má přístup automaticky. Zaměstnancům jej povolí v části Účty a oprávnění zaškrtnutím volby Ceníky (`ceniky`). Pracovní pozice přístup neuděluje.
 
 PDF v `api/_clinic/ceniky/` platí od 1. 10. 2026 do 30. 9. 2027. Portál mimo toto období zobrazí upozornění podle pražského času. Ceny se z webu neaktualizují automaticky. Při změně nahraďte všechny čtyři soubory včetně společného `vse.pdf` a upravte údaje o platnosti a počtech položek v `ui/screen.js`.
+
+## Vzory zaměstnaneckých dokumentů
+
+Ve Vedení kliniky → Tým → Vzory dokumentů jsou pro správce k dispozici dva editovatelné Word dokumenty: všeobecné prohlášení o mlčenlivosti a pracovní náplň zubní instrumentářky. Stahují se ze serveru bez automatického doplnění osobních údajů. Před podpisem doplňte údaje zaměstnance, zástupce zaměstnavatele a datum účinnosti a zkontrolujte náplň podle pozice a odborné způsobilosti.
+
+Složka `api/_clinic/vzory/` obsahuje pouze nevyplněné vzory. Do repozitáře ani do modelových dat portálu neukládejte podepsané dokumenty či dokumenty s osobními údaji. Přímé stažení z portálu je omezeno na přihlášeného správce.
