@@ -240,7 +240,7 @@ function enter(mode='login',notice='',newTab=false){
    if(!fresh.user||fresh.user.id!==result.user?.id){
     return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
    }
-   if(fresh.user.admin&&location.pathname==='/vedeni'&&location.hash==='#sklad')location.reload()
+   if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog'].includes(location.hash))location.reload()
    else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
    else location.replace('/')
   }finally{if(submit.isConnected)submit.innerHTML=initial}

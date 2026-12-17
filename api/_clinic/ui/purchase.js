@@ -133,11 +133,13 @@ async function scanned(code){
       <p class="small muted">${quantityHint}</p></div>
     <p class="small muted" role="status" id="scanStatus">Hledám přesnou shodu EAN u dodavatelů…</p>
     <div class="stack" id="scanOffers"></div>
+    <button class="btn" id="searchByName">${ic('search')} Hledat podle názvu v katalogu</button>
     <div><h3>Vyhledat EAN v obchodě</h3>
     <div class="row scanShops">${shopKeys.map(shop=>external({shop,url:searchUrl(shop,code)},shops[shop].title)).join('')}</div></div>
     <p class="small muted">Košík kliniky slouží k přípravě nákupu. Zboží do košíku e-shopu vložíte na jeho stránce.</p>
   </div>`)
   const result=$('scanOffers'),status=$('scanStatus'),qty=$('scanQty')
+  $('searchByName').onclick=()=>showCatalog(x?.name||result.dataset.name||'',x,code)
   if(x){
     $('moveScanned').onclick=()=>move(x)
     $('manageScanned').onclick=()=>manage(x)

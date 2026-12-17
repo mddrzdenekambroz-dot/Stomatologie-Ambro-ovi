@@ -514,17 +514,20 @@ const clinicStock=(()=>{
   $('movePrice').onclick=()=>manage(x)
  }
  /*STOCK_PURCHASE*/
+ /*STOCK_CATALOG*/
  function mount(){
   const root=$('stockTools')
   if(!root)return
   root.innerHTML=`<div id="stockReader"></div><div class="stockMenu">
     <div><h3>Nákupy materiálu</h3><p class="small muted" id="watchInfo" aria-live="polite"></p></div>
     <div class="row"><button id="stockCart" class="btn primary">${ic('shopping-cart')} Košík kliniky · ${cartRows().length}</button>
+    <button id="openCatalog" class="btn">${ic('search')} Katalog dodavatelů</button>
     <button id="watchList" class="btn">${ic('tags')} Ceny a e-shopy</button>
     <button id="buyProposal" class="btn">${ic('shopping-cart')} Návrh nákupu · ${need().length}</button></div></div>`
   stockScan.mount($('stockReader'),scanned)
   $('stockReader').insertAdjacentHTML('beforeend','<p class="small muted scanPrivacy">Po načtení vyhledáme číslo EAN u čtyř dodavatelů.</p>')
   $('stockCart').onclick=showCart
+  $('openCatalog').onclick=()=>showCatalog()
   $('watchList').onclick=overview
   $('buyProposal').onclick=proposal
   $('opsResults').onclick=e=>{
@@ -654,17 +657,17 @@ const clinicStock=(()=>{
  }
 
 
- function editOffer(x,old=null){
+ function editOffer(x,old=null,product=null){
   if(!x)return
   const allowed=Object.keys(shops).filter(k=>!offers(x).some(o=>o.shop===k&&o!==old))
   if(!allowed.length)return manage(x)
-  const initial=old?.shop||allowed[0]
+  const initial=old?.shop||product?.shop||allowed[0]
   let quote=old?.source==='web'?{...old}:null,serial=0
   form(old?'Upravit nabídku':'Nová nabídka',`<div class="stack stockPanel">${itemHead(x)}
    <div class="fields">
     <label>E-shop<select name="shop" id="shopCode">${allowed.map(k=>opt(k,shops[k].title,initial)).join('')}</select></label>
     <label>Zdroj ceny<select name="source" id="priceSource">${opt('web','Veřejná cena z odkazu',old?.source||'web')}${opt('manual','Ruční zadání',old?.source)}</select></label>
-    <label class="full" id="urlLabel"><span>Odkaz na konkrétní zboží</span><input id="offerUrl" name="url" type="url" inputmode="url" maxlength="1600" autocomplete="off" value="${esc(old?.url||'')}"></label>
+    <label class="full" id="urlLabel"><span>Odkaz na konkrétní zboží</span><input id="offerUrl" name="url" type="url" inputmode="url" maxlength="1600" autocomplete="off" value="${esc(old?.url||product?.url||'')}"></label>
     <div class="full" id="pullZone"><div class="row"><button id="pullPrice" class="btn" type="button">${ic('refresh-cw')} Načíst cenu</button><a id="openShop" class="link" target="_blank" rel="noopener noreferrer">Otevřít e-shop ${ic('external-link')}</a></div>
      <p class="small muted">Vložte veřejný odkaz na správnou variantu balení. Nepoužívejte odkazy z účtu ani košíku.</p>
      <div id="quoted" aria-live="polite"></div></div>
@@ -770,7 +773,7 @@ const clinicStock=(()=>{
   }
   recalc()
  }
- return {mount,label,eanField,checkCode,hits,overview,scanned}
+ return {mount,label,eanField,checkCode,hits,overview,scanned,showCatalog}
 })()
 
 
@@ -2901,7 +2904,7 @@ function start(){
  }
  if(location.hash==='#tym' ||location.hash==='#smeny'){db.mode=6;page=location.hash==='#tym'?'staff':'shifts'}
  window.addEventListener('hashchange',()=>{if(['#tym','#smeny'].includes(location.hash)){selectMode(6);go(location.hash==='#tym'?'staff':'shifts')}})
- if(location.hash==='#ekonomika')page='economy';if(location.hash==='#dochazka')page='sheets';if(location.hash==='#sklad')page='stock'
+ if(location.hash==='#ekonomika')page='economy';if(location.hash==='#dochazka')page='sheets';if(['#sklad','#katalog'].includes(location.hash))page='stock'
  window.addEventListener('hashchange',()=>{if(location.hash==='#dochazka')go('sheets')})
  day=viewDates[db.mode]
  persist()
@@ -2909,6 +2912,10 @@ function start(){
  matchMedia('(max-width:1060px)').addEventListener('change',()=>toggleSide(false))
  document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleSide(false)})
  render()
+ if(location.hash==='#katalog')clinicStock.showCatalog()
+ window.addEventListener('hashchange',()=>{
+   if(location.hash==='#katalog'){go('stock');clinicStock.showCatalog()}
+ })
 }
 start()
 

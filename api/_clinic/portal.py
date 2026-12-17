@@ -14,13 +14,14 @@ import economic_access
 import posta
 import prices
 import purchase
+import catalog
 import collaboration
 import presence
 import notices
 import diary
 from lunch import Lunch
 from lunch_provider import ProviderError
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 # Public distribution files are kept outside the operational data snapshot.
 MOBILE_FILES={
@@ -72,7 +73,8 @@ def workspace_page(root, name):
         scanner=ui('ean-reader.js')+'\n;\n'+ui('scan.js')
         stock=ui('purchase.js').replace('/*SHOP_SEARCHES*/null',js(prices.SEARCH_LINKS),1)
         src=src.replace('/*STOCK_SCANNER*/',scanner,1).replace('/*STOCK_PURCHASE*/',stock,1)
-        style+='\n'+ui('scanner.css')+'\n'+ui('purchase.css')
+        src=src.replace('/*STOCK_CATALOG*/',ui('catalog.js'),1)
+        style+='\n'+ui('scanner.css')+'\n'+ui('purchase.css')+'\n'+ui('catalog.css')
         # Keep the planning simulator and external calendar separate.
         marker="function agenda(p){"
         line='return `<div class="stack">'
@@ -414,6 +416,15 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 raise RequestError(exc.status,str(exc)) from None
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
             self.team_delivery=pending
+            return self.reply(result)
+        if path=='/api/catalog':
+            require(admin)
+            require(post,405,'Použijte hledání v katalogu.')
+            require(set(data)<={'q','shop','labels','page'} and
+                    all(isinstance(v,str) for v in data.values()),400,'Neplatný filtr.')
+            self.limit('catalog:'+str(uid),180)
+            result=catalog.search(urlencode(data))
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
             return self.reply(result)
         if post and path=='/api/price':
             require(admin)

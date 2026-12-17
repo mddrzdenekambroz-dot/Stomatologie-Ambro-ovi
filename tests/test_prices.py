@@ -34,6 +34,42 @@ def structured(currency, status='InStock', sku='123'):
 
 
 class ProductLookupTest(unittest.TestCase):
+    def test_supplier_catalog_product_urls(self):
+        examples = {
+            'top': ('www.topdentalcz.cz/air-flow-3.0-plus/',
+                    'www.topdentalcz.cz/flow-it-alc+2948/',
+                    'www.topdentalcz.cz/pagasling-sterilny-tampon-no.-3./',
+                    'www.topdentalcz.cz/cc-premium-v.eu-udg/'),
+            'dv': ('dentalversender.de/de/p/T11100/renfert-hotty/',
+                   'dentalversender.de/de/p/group5512656540794/hydro-c/',
+                   'dentalversender.de/de/p/P0122BL1   ULL3/sr-ortholingual-s-dcl-sz/',
+                   'dentalversender.de/de/p/P0404A1%20%20%20%20OS36/veracia-sa-sz/'),
+        }
+        for shop, entries in examples.items():
+            for entry in entries:
+                with self.subTest(entry=entry):
+                    expected = 'https://' + entry.replace(' ', '%20')
+                    self.assertEqual(prices.canonical(shop, entry), expected)
+                    self.assertEqual(prices.canonical(shop, expected), expected)
+
+    def test_catalog_urls_stay_scoped_to_products(self):
+        bad = {
+            'top': ('../', 'a../', 'a..0/', 'a.2/../b/', 'index.php/', 'foo+name/',
+                    'foo+123/extra/', 'foo%2E5/', 'foo%2Fbar/', 'foo+123/?cart=1'),
+            'medplus': ('foo+123/', 'foo.5/'),
+            'dv': ('de/p/../item/', 'de/p/%2e%2e/item/', 'de/p/T11100/../item/',
+                   'de/p/group5512656540794/item?itemId=2A', 'de/p/T11100/item%20name/',
+                   'de/p/P0122BL1%20%2F%20ULL3/item/', 'de/p/P0122BL1%2520%20%20ULL3/item/',
+                   'de/p/P0122BL1%20%00%20ULL3/item/', 'de/p/P0122BL1    ULL3/te st/',
+                   'de/p/T11100/item/?utm_source=a b', 'de/p/T11100/item/?itemId=1%202'),
+        }
+        with patch.object(prices, '_fetch') as fetch:
+            for shop, paths in bad.items():
+                for path in paths:
+                    with self.subTest(shop=shop, path=path), self.assertRaises(ValueError):
+                        prices.quote(shop, 'https://' + prices._HOST[shop] + '/' + path)
+            fetch.assert_not_called()
+
     def test_only_valid_codes_are_sent(self):
         with patch.object(prices, '_fetch') as fetch:
             for value in (None, '', ['12345678'], 12345678, '00000000', '7612412427494',

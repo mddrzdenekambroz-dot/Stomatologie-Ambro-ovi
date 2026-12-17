@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -67,17 +68,73 @@ class PurchaseTest(unittest.TestCase):
         field.fill(code)
         field.press('Enter')
 
-    def request(self, token, data=None):
+    def request(self, token, data=None, path='/api/price'):
         con = HTTPConnection('127.0.0.1', self.app.server_port, timeout=4)
         headers = {'Cookie':'ambroz_sid='+token, 'Origin':self.app.origin, 'Content-Type':'application/json'}
         if data is not None:
-            con.request('POST','/api/price', json.dumps(data),headers)
+            con.request('POST',path, json.dumps(data),headers)
         else:
             con.request('GET','/api/view/stock',headers=headers)
         res = con.getresponse()
         payload = res.read()
         con.close()
         return res.status, payload
+
+    @patch.object(prices, 'quote', return_value=OFFER)
+    @patch.object(portal.catalog, 'search')
+    def test_admin_catalog_search_quote_and_attach(self, search, quote):
+        for token, status in (('', 401), (self.staff, 403)):
+            self.assertEqual(self.request(token, {}, '/api/catalog')[0], status)
+        search.assert_not_called()
+        item = dict(shop=OFFER['shop'], name=OFFER['name'], ident='', url=OFFER['url'])
+        result = dict(items=[item], count=1, page=1, pageSize=30, updated='2026-12-17',
+                      totals=dict(medplus=1, top=0, dv=0))
+        search.side_effect = [dict(result, items=[], count=0), result]
+        p = self.page
+        stock = p.evaluate('db.ops.stock')
+        p.click('#openCatalog')
+        expect(p.locator('#catalogCount')).to_contain_text('Nalezeno')
+        p.fill('#catalogTerm', 'kartáčky')
+        with p.expect_response('**/api/catalog') as response:
+            p.press('#catalogTerm', 'Enter')
+        self.assertEqual(response.value.status, 200)
+        self.assertEqual(parse_qs(search.call_args.args[0]), {'q':['kartáčky'], 'page':['1']})
+        expect(p.locator('[data-detail]')).to_contain_text(item['name'])
+        p.click('[data-detail]')
+        quote.assert_not_called()
+        p.click('[data-price]')
+        expect(p.locator('[data-quote]')).to_contain_text(CODE)
+        quote.assert_called_once_with(item['shop'], item['url'], '')
+        self.assertTrue(p.locator('#dialog').evaluate('el=>el.scrollWidth<=el.clientWidth'))
+        p.click('.catalogDetail summary')
+        p.select_option('.catalogDetail select', '0')
+        p.click('[data-attach]')
+        expect(p.locator('#shopCode')).to_have_value(item['shop'])
+        expect(p.locator('#offerUrl')).to_have_value(item['url'])
+        p.click('#pullPrice')
+        expect(p.locator('#quoted')).to_contain_text('229,00')
+        self.assertEqual(p.evaluate('db.ops.stock'), stock)
+        p.uncheck('#modalForm [name=auto]')
+        p.check('#modalForm [name=pack]')
+        with p.expect_response('**/api/persist') as saved:
+            p.click('#modalForm [type=submit]')
+        self.assertEqual(saved.value.status, 200)
+        self.assertEqual(p.evaluate('db.ops.stock[0].offers[0].url'), item['url'])
+
+    @patch.object(prices, 'quote', return_value=OFFER)
+    @patch.object(portal.catalog, 'search')
+    def test_different_pack_cannot_replace_scanned_code(self, search, quote):
+        item = dict(shop=OFFER['shop'], name=OFFER['name'], ident='', url=OFFER['url'])
+        search.return_value = dict(items=[item], count=1, page=1, pageSize=30, updated='2026-12-17',
+                                   totals=dict(medplus=1, top=0, dv=0))
+        self.lookup.return_value = {'offers': []}
+        self.scan('96385074')
+        p = self.page
+        p.click('#searchByName')
+        p.click('[data-detail]')
+        p.click('[data-price]')
+        expect(p.locator('[data-quote]')).to_contain_text('EAN se liší')
+        expect(p.locator('[data-quote] button')).to_have_count(0)
 
     def test_public_offer_and_cart_survive_reload_without_stock_changes(self):
         p = self.page

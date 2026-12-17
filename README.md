@@ -52,6 +52,14 @@ Po kontrole varianty a počtu kusů upravte počet balení a zvolte **Do košík
 
 V **Ceny a e-shopy** lze dál ukládat odkazy na konkrétní zboží nebo zadávat neveřejné ceny ručně. Automatická kontrola uložených nabídek s odkazem běží při otevření skladu po 24 hodinách. Uložená cena může být starší. Samostatný návrh nákupu lze exportovat do CSV.
 
+### Katalog dodavatelů
+
+Správce otevře **Sklad a nákupy → Katalog dodavatelů** na `/vedeni#katalog`. Hledání funguje i bez diakritiky, podle názvu, části odkazu nebo kódu z odkazu. Lze vložit i celou adresu z katalogu. Filtry omezí výsledky na konkrétní obchod nebo na odkazy bez názvu. U těchto odkazů se zobrazuje text z adresy výrobku. Po načtení EAN je dostupné také tlačítko **Hledat podle názvu v katalogu**. Pokud se EAN z obchodu liší, portál na rozdíl upozorní a nenabídne nákup podle jiného kódu.
+
+Katalog obsahuje odkazy z veřejných map webů Medplus, TOPDENTAL Česko a Dentalversender k uvedenému dni. Edentu lze prohledat samostatně přes odkaz do e-shopu. Úplnost sortimentu, aktuální dostupnost ani smluvní ceny nelze z map zjistit. **Zjistit cenu** načte veřejné údaje vybraného výrobku, pokud je obchod poskytuje. **Připojit nabídku ke skladu** předvyplní odkaz a obchod u vybraného materiálu. Změnu uložte až po kontrole balení.
+
+Pro aktualizaci připravte mimo repozitář tři soubory XML podle `python tools/build_catalog.py --help` a spusťte `python tools/build_catalog.py ADRESÁŘ --updated RRRR-MM-DD` s datem získání dat. Soubory `api/_clinic/catalog_data/catalog.zlib.*` zahrňte do soukromé serverové části každého nasazení a restartujte aplikaci. Do Gitu ani veřejné části webu je nevkládejte. Bez těchto souborů portál oznámí, že katalog není nahraný. Hledání přes `POST /api/catalog` vyžaduje oprávnění správce a nemění uložená data kliniky.
+
 ### Ověření čtečky a nákupů
 
 Testy vyžadují Python 3.12, závislosti projektu, Python Playwright a Chromium (systémové `chromium` nebo `python -m playwright install chromium`). Spusťte `python -m unittest discover -s tests -v`. Testy používají dočasná data a simulované odpovědi obchodů.

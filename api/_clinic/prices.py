@@ -23,10 +23,17 @@ SEARCH_LINKS = {
     'edenta': 'https://edenta.eu/search-result?search_query={ean}',
 }
 _SLUG = r'[a-z0-9][a-z0-9_-]{1,253}'
+# TOPDENTAL includes decimals, abbreviations and a numeric suffix in slugs.
+# A dot cannot start a segment, repeat or introduce a file extension.
+_TOP_SLUG = r'[a-z0-9](?:[a-z0-9_-]|\.(?=[0-9-]|[a-z]{1,6}-|/?$)){1,253}(?:\+[0-9]{1,8})?'
+# Dentalversender publishes several product ID formats, including padded
+# model codes. Only the space escape is allowed, and only inside such a code.
+_DV_ID = (r'(?:P[0-9]{3,18}|T[0-9]{5}|group[0-9]{12,14}|'
+          r'P[0-9]{4,5}[A-Z]{1,2}[0-9]?(?:%20){3,4}[A-Z][A-Z0-9]{1,5})')
 _ROUTES = {
     'medplus': re.compile('/'+_SLUG+'/?'),
-    'top': re.compile('/'+_SLUG+'/?'),
-    'dv': re.compile(r'/de/p/P[0-9]{3,18}/[a-zA-Z0-9][a-zA-Z0-9_-]{0,253}/?'),
+    'top': re.compile('/'+_TOP_SLUG+'/?'),
+    'dv': re.compile('/de/p/'+_DV_ID+r'/[a-zA-Z0-9][a-zA-Z0-9_-]{0,253}/?'),
     'edenta': re.compile(r'/(?:[a-z]{2}/)?'+_SLUG+'/'+_SLUG+'/?'),
 }
 _BAD_URL = 'Vložte přímou adresu výrobku z vybraného e-shopu.'
@@ -41,7 +48,7 @@ def canonical(shop, url):
     if type(shop) is not str or shop not in _HOST or type(url) is not str or len(url) > 1600:
         raise ValueError(_BAD_URL)
     url = url.strip(' ')
-    if not url or not url.isascii() or not url.isprintable() or '\\' in url or ' ' in url:
+    if not url or not url.isascii() or not url.isprintable() or '\\' in url:
         raise ValueError(_BAD_URL)
     try:
         parts = urlsplit(url if '://' in url else 'https://' + url)
@@ -50,8 +57,11 @@ def canonical(shop, url):
         raise ValueError(_BAD_URL) from None
     host = _HOST[shop]
     root = host.removeprefix('www.')
+    if ' ' in url and (shop != 'dv' or url.count(' ') != parts.path.count(' ')):
+        raise ValueError(_BAD_URL)
+    path = parts.path.replace(' ', '%20')
     if (parts.scheme not in ('http', 'https') or parts.netloc.lower() not in (root, 'www.'+root)
-            or not _ROUTES[shop].fullmatch(parts.path)):
+            or not _ROUTES[shop].fullmatch(path)):
         raise ValueError(_BAD_URL)
     query = ''
     for key, value in params:
@@ -62,7 +72,7 @@ def canonical(shop, url):
             query = '?itemId=' + value
         else:
             raise ValueError(_BAD_URL)
-    return 'https://' + host + parts.path.rstrip('/') + ('' if shop=='edenta' else '/') + query
+    return 'https://' + host + path.rstrip('/') + ('' if shop=='edenta' else '/') + query
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -269,8 +279,10 @@ def _extract(shop, url, ean, html, *, automatic=False):
             state not in ('https://schema.org/InStock', 'http://schema.org/InStock', 'InStock')
             for state in availability)):
         raise ValueError(_MISSING)
-    if not source or not ean:
+    if not source:
         note += ' Shodu EAN nelze ověřit.'
+    elif not ean:
+        note += ' Porovnejte EAN s obalem.'
     note += ' Zkontrolujte variantu a počet kusů v balení.'
     return dict(name=name, price=price, currency=currency, ean=source, url=url, note=note,
                 checked=datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00','Z'))

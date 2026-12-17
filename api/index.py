@@ -17,7 +17,7 @@ recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 static=static.union(portal.MOBILE_FILES)
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
-    '/api/security','/api/reports','/api/mailcheck','/api/price','/api/assignments','/api/chat','/api/inbox','/api/presence',
+    '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html',
     *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
@@ -92,7 +92,7 @@ class handler(portal.ClinicHandler):
     def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None,*,inline=False):
         state=getattr(self,'snapshot',None)
         persist_limit=status==400 and getattr(self,'save_auth_limit',False)
-        if state and self.command=='POST' and self.route not in ('/api/price','/api/presence') and (200<=status<300 or persist_limit) and not self.committed:
+        if state and self.command=='POST' and self.route not in ('/api/price','/api/catalog','/api/presence') and (200<=status<300 or persist_limit) and not self.committed:
             try:
                 if state.exists or self.route=='/api/bootstrap':
                     state.commit(bootstrap=self.route=='/api/bootstrap')

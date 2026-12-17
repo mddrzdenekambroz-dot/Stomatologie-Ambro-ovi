@@ -17,6 +17,8 @@ __pycache__/
 *.pyc
 soukrome/
 cloud-state/
+# Private, generated supplier index. Do not publish it in the source repository.
+/api/_clinic/catalog_data/
 
 # Basic price lists from the public clinic website
 !/api/_clinic/ceniky/stomatologie.pdf
