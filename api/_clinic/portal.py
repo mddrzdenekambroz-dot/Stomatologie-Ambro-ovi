@@ -1,6 +1,9 @@
 """Stomatologie Ambrožovi • Privátní portál kliniky, Python 3.11+."""
 from __future__ import annotations
 import sqlite3, ssl, threading, secrets, time, os, re, json, getpass, hmac, csv, hashlib
+import base64
+import math
+from contextlib import closing
 from collections import defaultdict,deque
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -41,30 +44,66 @@ HR_TEMPLATES={f'/vzory/{name}':name for name in (
     'Vzor_Mlcenlivost.docx','Vzor_Pracovni_napln_zubni_instrumentarky.docx')}
 HR_TEMPLATE_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-# The Windows package has a standalone page. The cloud package uses reviewable
-# text modules and shares the public font faces already bundled in the manager.
+# Only fixed, public UI resources enter this cache. User data is added later,
+# exclusively to no-store responses. Never cache a rendered workspace here.
+ASSET_PREFIX='/assets/portal-'
+_FONT=re.compile(rb'url\(data:font/woff2;base64,([A-Za-z0-9+/=]+)\)')
+
+def _asset_url(payload, ext):
+    return ASSET_PREFIX+hashlib.sha256(payload).hexdigest()+'.'+ext
+
+def _integrity(payload):
+    return b'sha384-'+base64.b64encode(hashlib.sha384(payload).digest())
+
+@lru_cache(maxsize=2)
+def _bundle(root):
+    assets={}
+    def add(payload,ext,mime):
+        path=_asset_url(payload,ext)
+        assets[path]=(payload,mime)
+        return path.encode('ascii')
+    def font(match):
+        payload=base64.b64decode(match[1],validate=True)
+        if not payload.startswith(b'wOF2'):
+            raise ValueError('Neplatný soubor písma.')
+        return b'url('+add(payload,'woff2','font/woff2')+b')'
+    names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
+           'notices','presence','accounts','assignments','messenger','install','diary','profile','screen')
+    scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
+    faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
+    fonts=_FONT.sub(font,b'\n'.join(faces))
+    style=fonts+b'\n'+b'\n'.join((root/'ui'/(n+'.css')).read_bytes()
+                    for n in ('portal','notices','install','diary','scanner','profile'))
+    css=add(style,'css','text/css; charset=utf-8')
+    jsfile=add(scripts,'js','application/javascript; charset=utf-8')
+    tags=(b'<link rel="stylesheet" href="'+css+b'" integrity="'+_integrity(style)+b'">'
+          b'<script data-bundle defer src="'+jsfile+b'" integrity="'+_integrity(scripts)+b'"></script>')
+    return assets,tags
+
+def public_assets(root):
+    return _bundle(root)[0]
+
 @lru_cache(maxsize=2)
 def homepage(root):
     template=(root/'portal.html').read_bytes()
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
-    names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','diary','profile','screen')
-    scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
-    style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
-    style+=b'\n'+(root/'ui'/'install.css').read_bytes()
-    style+=b'\n'+(root/'ui'/'diary.css').read_bytes()
-    style+=b'\n'+(root/'ui'/'scanner.css').read_bytes()
-    style+=b'\n'+(root/'ui'/'profile.css').read_bytes()
-    faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
-    return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
-            .replace(b'/*PORTAL_CSS*/',style,1)
-            .replace(b'/*PORTAL_FONTS*/',b'\n'.join(faces),1))
+    return (template.replace(b'<style>/*PORTAL_FONTS*//*PORTAL_CSS*/</style>',_bundle(root)[1],1)
+            .replace(b'<script>/*PORTAL_COMPONENTS*/</script>',b'',1))
+
+def _share_fonts(root,src):
+    # Leave any embedded, separately downloadable HTML document self-contained.
+    head,sep,rest=src.partition('</head>')
+    def replace(m):
+        path=_asset_url(base64.b64decode(m[1],validate=True),'woff2')
+        return b'url('+path.encode()+b')' if path in public_assets(root) else m[0]
+    return _FONT.sub(replace,head.encode()).decode()+sep+rest
 
 @lru_cache(maxsize=4)
 def workspace_page(root, name):
     """Keep the attendance and management forms intact while sharing the portal's live client."""
     src=(root/name).read_text(encoding='utf-8')
+    if (root/'ui'/'screen.js').is_file():src=_share_fonts(root,src)
     start=src.index('const teamPresence=(()=>{')
     end=src.index('\n})();',start)+len('\n})();')
     client='\n;\n'.join((root/'ui'/f).read_text(encoding='utf-8') for f in ('notices.js','presence.js'))
@@ -108,21 +147,47 @@ class Safe(HTMLParser):
 class Stored:
     def __init__(self,path):
         self.path=path
-        with sqlite3.connect(path) as con:
+        with closing(sqlite3.connect(path)) as con, con:
             con.execute('CREATE TABLE IF NOT EXISTS state (owner INTEGER,kind TEXT,value TEXT,PRIMARY KEY(owner,kind))')
     def get(self,uid,kind):
-        with sqlite3.connect(self.path) as con:
+        with closing(sqlite3.connect(self.path)) as con, con:
             row=con.execute('SELECT value FROM state WHERE owner=? AND kind=?',(uid,kind)).fetchone()
             return json.loads(row[0]) if row else None
     def put(self,uid,**data):
-        with sqlite3.connect(self.path) as con:
-            for k,v in data.items(): con.execute('REPLACE INTO state VALUES(?,?,?)',(uid,k,js(v)))
+        with closing(sqlite3.connect(self.path)) as con, con:
+            for k,v in data.items():
+                con.execute('''INSERT INTO state VALUES(?,?,?) ON CONFLICT(owner,kind)
+                    DO UPDATE SET value=excluded.value WHERE state.value IS NOT excluded.value''',(uid,k,js(v)))
 
 class RequestError(Exception):
     def __init__(self,status,reason): self.status,self.reason=status,reason
 
 def require(test,status=403,text='K této části nemáte přístup.'):
     if not test: raise RequestError(status,text)
+
+def _json_object(pairs):
+    fields=dict(pairs)
+    if len(fields)!=len(pairs):
+        raise ValueError('Opakované pole.')
+    return fields
+
+def _finite(value):
+    number=float(value)
+    if not math.isfinite(number):
+        raise ValueError('Neplatné číslo.')
+    return number
+
+def body_length(headers,path):
+    require(len(headers.get_all('Content-Type',[]))==1 and headers.get_content_type()=='application/json',
+            415,'Očekáváme data JSON.')
+    lengths=headers.get_all('Content-Length',[])
+    require(len(lengths)==1 and re.fullmatch('[0-9]{1,9}',lengths[0]) and
+            'Transfer-Encoding' not in headers and 'Content-Encoding' not in headers,
+            400,'Neplatný formát dat.')
+    length=int(lengths[0])
+    maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path=='/api/diar' else 16384
+    require(1<=length<=maximum,413,'Neplatná velikost dat.')
+    return length
 
 class ClinicHandler(BaseHTTPRequestHandler):
     server_version='Klinika'
@@ -145,12 +210,13 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 print('Portal: team notification delivery incomplete',flush=True)
         data=obj if isinstance(obj,bytes) else (obj if isinstance(obj,str) else js(obj)).encode()
         self.send_response(status)
-        self.send_header('Cache-Control','private, no-store, max-age=0')
+        public=getattr(self,'public_asset',False) and status==200 and cookie is None
+        self.send_header('Cache-Control','public, max-age=31536000, immutable' if public else 'private, no-store, max-age=0')
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(data)))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Vary','Cookie')
+        if not public:self.send_header('Vary','Cookie')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
         if not self.server.preview:
             self.send_header('X-Frame-Options','DENY')
@@ -176,8 +242,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
     def page(self,source):
         if isinstance(source,str):source=source.encode()
         self.page_nonce=secrets.token_urlsafe(24)
-        if source.count(b'<script>')!=1: raise RequestError(500,'Nepodařilo se ověřit šablonu stránky.')
-        source=source.replace(b'<script>',b'<script nonce="'+self.page_nonce.encode()+b'">',1)
+        tag=b'<script data-bundle ' if b'<script data-bundle ' in source else b'<script>'
+        if source.count(tag)!=1: raise RequestError(500,'Nepodařilo se ověřit šablonu stránky.')
+        source=source.replace(tag,b'<script nonce="'+self.page_nonce.encode()+b'"'+tag[7:],1)
         if self.server.preview:
             if isinstance(source,str):source=source.encode()
             proof=self.page_proof(self.token(),int(time.time()//3600))
@@ -237,6 +304,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
             raise
     def dispatch(self,post):
         self.team_delivery=None
+        self.public_asset=False
         app=self.server
         root=app.root
         auth=app.auth
@@ -244,11 +312,14 @@ class ClinicHandler(BaseHTTPRequestHandler):
         token=self.token()
         if post:
             require(self.same_origin(token),403,'Nepodařilo se ověřit adresu portálu. Otevřete původní odkaz v nové kartě a zkuste to znovu.')
-            require(self.headers.get_content_type()=='application/json',415,'Očekáváme data JSON.')
-            length=int(self.headers.get('Content-Length','0'))
-            maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path=='/api/diar' else 16384
-            require(1<=length<=maximum,413,'Neplatná velikost dat.')
-            data=json.loads(self.rfile.read(length).decode(),parse_constant=None if path=='/api/diar' else lambda k:None)
+            length=body_length(self.headers,path)
+            try:
+                body=self.rfile.read(length)
+                require(len(body)==length,400,'Neúplná data požadavku.')
+                data=json.loads(body.decode('utf-8'),object_pairs_hook=_json_object,
+                                parse_float=_finite,parse_constant=_finite)
+            except (ValueError,RecursionError):
+                raise RequestError(400,'Neplatný obsah požadavku.') from None
             require(type(data) is dict,400,'Neplatný obsah požadavku.')
             if path in ('/api/bootstrap','/api/register'):
                 for key in ('name','role'):
@@ -281,6 +352,11 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 if token:auth.logout(token)
                 return self.reply({'ok':True},cookie='')
         if not post:
+            if path.startswith(ASSET_PREFIX):
+                asset=public_assets(root).get(path)
+                require(asset is not None,404,'Soubor není dostupný.')
+                self.public_asset=True
+                return self.reply(asset[0],mime=asset[1])
             if path in MOBILE_FILES:
                 filename,mime=MOBILE_FILES[path]
                 item=root/'mobile'/filename
@@ -553,7 +629,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
         else:
             if path=='/api/password':
                 self.limit('reauth:'+str(uid),12)
-                self.guarded('account:'+str(uid),lambda:auth.password(uid,data.get('old'),data.get('password'),data.get('otp')))
+                self.guarded('account:'+str(uid),lambda:auth.password(uid,data.get('old'),data.get('password'),data.get('otp'),token=token))
                 return self.reply({'ok':True},cookie='')
             if path in ('/api/users','/api/registration'):
                 require(admin)
@@ -578,6 +654,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 return self.reply({'ok':True})
             if path=='/api/persist':
                 require(admin)
+                require('uid' in data,409,'Obnovte stránku po aktualizaci portálu.')
+                require(type(data.get('uid')) is int and data['uid']==uid,403,'Přihlášený účet se změnil. Obnovte stránku.')
                 snapshots,db=data.get('views'),data.get('db')
                 require(type(db) is dict and type(snapshots) is dict and set(snapshots)<=MODULES,400,'Neplatné přehledy.')
                 for text in snapshots.values():

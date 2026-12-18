@@ -92,10 +92,11 @@ const teamNotices=(()=>{
    area.append(card)
   }
  }
- function receive(alerts){
+ function receive(alerts,uid=active?.uid){
   const s=active
-  if(s)reminders(s,alerts?.due)
-  if(!s||!Array.isArray(alerts?.events))return
+  if(!s||s.uid!==uid)return
+  reminders(s,alerts?.due)
+  if(!Array.isArray(alerts?.events))return
   const events=alerts.events.filter(e=>valid(e?.id)&&valid(e.target)&&(e.kind==='chat'||e.kind==='task')).sort((a,b)=>a.id-b.id)
   const stored=read(s.cursorKey)
   const previous=Math.max(s.last||0,Number(stored)||0)
@@ -114,7 +115,8 @@ const teamNotices=(()=>{
    batch.set(event.kind+'-'+event.target,event)
   }
   for(const event of batch.values())toast(event)
-  window.dispatchEvent(new Event('clinic-notice'))
+  const kinds=[...new Set(events.filter(e=>e.id>previous).map(e=>e.kind))]
+  window.dispatchEvent(new CustomEvent('clinic-notice',{detail:{kinds}}))
  }
  function stop(){
   const s=active
@@ -142,8 +144,20 @@ const teamNotices=(()=>{
   if(s.button){
    s.button.onclick=open
    window.addEventListener('hashchange',()=>invite(s),options)
+   // Presence already includes events and reminders. Only fetch the device
+   // list at startup if a mobile setup invitation could actually be shown.
+   function prepare(){
+    if(active!==s||document.hidden||navigator.onLine===false)return
+    document.removeEventListener('visibilitychange',prepare)
+    window.removeEventListener('online',prepare)
+    if(!read(s.inviteKey)&&matchMedia('(max-width: 760px), (pointer: coarse)').matches&&
+       !('Notification' in window&&Notification.permission==='denied'))
+     load(s).then(()=>invite(s)).catch(()=>{})
+   }
+   document.addEventListener('visibilitychange',prepare,options)
+   window.addEventListener('online',prepare,options)
+   prepare()
   }
-  load(s).then(()=>invite(s)).catch(()=>{})
  }
  function invite(s){
   if(active!==s||!s.button||!s.info)return
@@ -161,6 +175,7 @@ const teamNotices=(()=>{
   bar.after(banner)
  }
  async function request(s,action,params={}){
+  if(active!==s)return
   const opts={credentials:'same-origin',cache:'no-store',redirect:'error',signal:s.controller.signal}
   if(action){
    opts.method='POST'
@@ -168,6 +183,7 @@ const teamNotices=(()=>{
    opts.body=JSON.stringify({user:s.uid,action,...params})
   }
   const res=await fetch('/api/notices'+(action?'':'?user='+s.uid),opts)
+  if(active!==s)return
   if(res.status===401){stop();return}
   if(!res.ok){
    const data=await res.json().catch(()=>null)
@@ -176,7 +192,7 @@ const teamNotices=(()=>{
   const data=await res.json()
   if(active!==s)return
   s.info=data
-  receive(data)
+  receive(data,s.uid)
   return data
  }
  async function load(s){

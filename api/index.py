@@ -2,6 +2,7 @@
 from pathlib import Path
 import os, re, sys, threading, hmac, time, secrets
 import sqlite3
+import ipaddress
 from contextlib import closing
 from collections import defaultdict,deque
 from types import SimpleNamespace
@@ -16,6 +17,9 @@ guard=threading.Lock()
 recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 static=static.union(portal.MOBILE_FILES)
+auth_reads=frozenset(('/api/state','/api/history','/diar/prenos.zip',*portal.PRICE_LISTS,*portal.HR_TEMPLATES))
+auth_posts=frozenset(('/api/catalog','/api/price','/api/mailcheck'))
+public_posts=frozenset(('/api/bootstrap','/api/login','/api/register','/api/state'))
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/api/profile','/vedeni','/dochazka.html',
@@ -92,7 +96,7 @@ class handler(portal.ClinicHandler):
     def reply(self,obj,status=200,mime='application/json; charset=utf-8',cookie=None,filename=None,*,inline=False):
         state=getattr(self,'snapshot',None)
         persist_limit=status==400 and getattr(self,'save_auth_limit',False)
-        if state and self.command=='POST' and self.route not in ('/api/price','/api/catalog','/api/presence') and (200<=status<300 or persist_limit) and not self.committed:
+        if state and self.command=='POST' and self.route not in auth_posts and self.route!='/api/presence' and (200<=status<300 or persist_limit) and not self.committed:
             try:
                 if state.exists or self.route=='/api/bootstrap':
                     state.commit(bootstrap=self.route=='/api/bootstrap')
@@ -108,6 +112,8 @@ class handler(portal.ClinicHandler):
     def load_private(self,app,snapshot):
         self.snapshot=snapshot
         app.auth=portal.Auth(snapshot.folder/'ucty.db')
+        if getattr(snapshot,'auth_only',False):
+            return None
         app.data=portal.Stored(snapshot.folder/'klinika.db')
         app.database=snapshot.folder/'odeslani.db'
         key=snapshot.folder/'odeslani.key'
@@ -148,22 +154,37 @@ class handler(portal.ClinicHandler):
             origin='https://'+host,server_port=443,server_address=('',443),lock=guard,tries=recent,
             access_lock=threading.Lock(),cfg={},pin=None,downloads=ROOT,setup_hash=os.environ.get('PORTAL_SETUP_HASH',''))
         try:
-            if self.route in static and self.command in ('HEAD','GET'):
+            reading=self.command in ('HEAD','GET')
+            if reading and (self.route in static or self.route.startswith(portal.ASSET_PREFIX)):
                 return super().do_GET()
             if self.route in portal.reminders.ROUTES:
                 return self.scheduled(app,portal.reminders.ROUTES[self.route])
-            if self.route not in allowed and not self.route.startswith('/api/view/'):
+            if self.route not in allowed and not (self.route.startswith('/api/view/') and
+                    self.route.removeprefix('/api/view/') in portal.MODULES):
                 return self.reply({'error':'Stránka nebyla nalezena.'},404)
-            if not re.fullmatch(r'[a-z0-9.-]{1,253}',host):
+            if len(self.headers.get_all('Host',[]))!=1 or not re.fullmatch(r'[a-z0-9.-]{1,253}',host):
                 return self.reply({'error':'Použijte adresu portálu.'},403)
-            if self.command=='POST' and not self.same_origin(self.token()):
-                return self.reply({'error':'Znovu otevřete portál v prohlížeči.'},403)
+            token=self.token()
+            if self.command=='POST':
+                if not self.same_origin(token):
+                    return self.reply({'error':'Znovu otevřete portál v prohlížeči.'},403)
+                try:portal.body_length(self.headers,self.route)
+                except portal.RequestError as ex:return self.reply({'error':ex.reason},ex.status)
+            # Unknown or absent cookies cannot authorize any private data. Keep
+            # the login screen available at both signed-out workspace URLs.
+            if not re.fullmatch('[a-zA-Z0-9_-]{43}',token):
+                if reading and self.route in ('/vedeni','/dochazka.html'):
+                    return self.page(portal.homepage(ROOT))
+                if (reading and self.route!='/api/state') or (not reading and self.route not in public_posts):
+                    return self.reply({'error':'Přihlaste se prosím znovu.'},401)
             if self.route=='/api/bootstrap' and os.environ.get('PORTAL_ALLOW_SETUP')!='1':
                 return self.reply({'error':'Založení prvního správce je uzavřené.'},409)
             ip=self.headers.get('X-Real-IP','')
-            if ip and re.fullmatch(r'[a-fA-F0-9.:]{1,45}',ip):
-                self.client_address=(ip,0)
-            with State() as snapshot:
+            if ip and len(ip)<=45 and '%' not in ip:
+                try:self.client_address=(str(ipaddress.ip_address(ip)),0)
+                except ValueError:pass
+            partial=self.route in (auth_reads if reading else auth_posts)
+            with (State(auth_only=True) if partial else State()) as snapshot:
                 if not snapshot.exists and (os.environ.get('PORTAL_ALLOW_SETUP')!='1'
                     or not re.fullmatch('[a-f0-9]{64}',app.setup_hash)):raise Unavailable()
                 if self.command=='POST' and self.route=='/api/state':
@@ -180,7 +201,7 @@ class handler(portal.ClinicHandler):
                         key.write_bytes(app.secret)
                     app.reserve_report=self.reserve_report
                     app.finalize_report=self.finalize_report
-                app.lunch=LunchSettings(app.data)
+                if self.route=='/api/lunch':app.lunch=LunchSettings(app.data)
                 if self.route=='/api/users' and self.command=='GET' and re.fullmatch(r'[a-z0-9-]+\.vercel\.app',prod):
                     app.origin='https://'+prod
                 return super().do_GET()

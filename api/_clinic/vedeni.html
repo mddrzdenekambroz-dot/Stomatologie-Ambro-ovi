@@ -555,7 +555,7 @@ const clinicStock=(()=>{
   const res=await fetch('/api/price',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
    headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},
    body:JSON.stringify({shop,url,ean:x.ean||''})})
-  if(res.status===401){location.replace('/');throw Error('Přihlaste se znovu.')}
+  if(res.status===401){leaveManager();throw Error('Přihlaste se znovu.')}
   const data=await res.json().catch(()=>({}))
   if(!res.ok||!Number.isFinite(data.price)||!safeLink(shop,data.url))throw Error(data.error||'Cenu se nepodařilo načíst.')
   return data
@@ -2209,18 +2209,26 @@ const teamPresence=(()=>{
 
 const portalInfo=/*CLINIC_STATE*/null
 if(portalInfo?.id)teamPresence.start(portalInfo.id)
-let saveRunning=false,queued=false,saveError=false,conflict=false
+let saveRunning=false,queued=false,saveError=false,conflict=false,exiting=false
+function leaveManager(){
+ if(exiting)return
+ exiting=true;queued=false
+ teamPresence.stop()
+ document.body.replaceChildren()
+ location.replace('/')
+}
 async function pushClinic(){
- if(conflict)return
+ if(exiting||conflict)return
  queued=true
  if(saveRunning)return
  saveRunning=true
  try{
   while(queued){
    queued=false
-   const payload={db,views:employeeModules(null,db),revision:portalInfo.revision}
+   const payload={db,views:{},uid:portalInfo.id,revision:portalInfo.revision}
    const ans=await fetch('/api/persist',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},body:JSON.stringify(payload)})
-   if([401,403].includes(ans.status)){location.replace('/');return}
+   if(exiting)return
+   if([401,403].includes(ans.status))return leaveManager()
    if(ans.status===409){
     conflict=saveError=memOnly=true
     $('saveError')?.remove()
@@ -2230,6 +2238,7 @@ async function pushClinic(){
    }
    if(!ans.ok)throw Error('Uložení se nezdařilo.')
    const ack=await ans.json()
+   if(exiting)return
    portalInfo.revision=ack.revision
    if(ack.lastMovements?.length){
     const last=new Map(ack.lastMovements)
@@ -2242,30 +2251,38 @@ async function pushClinic(){
   }
   $('saveError')?.remove()
  }catch{
+  if(exiting)return
   memOnly=saveError=true
   if(!$('saveError'))document.body.insertAdjacentHTML('beforeend','<div id="saveError" style="position:fixed;bottom:6px;left:5%;right:5%;padding:12px;background:#ffe8dd;z-index:90;text-align:center">Změny nejsou uložené na serveru. <button class="btn sm" '+clinicListener("click",function(event){persist()})+'>Zkusit znovu</button></div>')
  }finally{saveRunning=false}
 }
 function persist(){pushClinic()}
-window.addEventListener('beforeunload',event=>{if(saveError||saveRunning){event.preventDefault();event.returnValue=''}})
+window.addEventListener('beforeunload',event=>{if(!exiting&&(saveError||saveRunning)){event.preventDefault();event.returnValue=''}})
 function adminMenu(){
  modal('Účet správce',`<div class="stack"><b>${esc(portalInfo.name)}</b><a class="btn" href="/">Portál kliniky</a><a class="btn" href="/#ucty">Účty a oprávnění</a><button class="btn" ${clinicListener("click",function(event){info()})}>Nastavení a pomoc</button><button class="btn primary" ${clinicListener("click",function(event){portalLogout()})}>Odhlásit se</button></div>`)
 }
 async function portalLogout(){
+ if(exiting)return
+ if((saveRunning||saveError)&&!confirm('Změny ještě nejsou uložené. Přesto se odhlásit?'))return
  teamPresence.stop()
  const ans=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},body:'{}'}).catch(()=>null)
+ if(exiting)return
  if(!ans?.ok){teamPresence.start(portalInfo.id);return toast('Odhlášení se nezdařilo. Zkuste to znovu.')}
  try{localStorage.setItem('clinic-logout',String(Date.now()))}catch{}
- location.replace('/')
+ leaveManager()
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('storage',e=>{if(e.key==='clinic-logout')location.replace('/')})
+window.addEventListener('storage',e=>{if(e.key==='clinic-logout')leaveManager()})
 async function guard(){
- if(document.hidden)return
+ if(document.hidden||exiting)return
  try{
-  const fresh=(await (await fetch('/api/state',{cache:'no-store'})).json()).user
-  if(!fresh?.admin)location.replace('/')
- }catch{window.location.reload()}
+  const res=await fetch('/api/state',{cache:'no-store'})
+  if([401,403].includes(res.status))return leaveManager()
+  if(!res.ok)return
+  const {user:fresh}=await res.json()
+  if(fresh===undefined)return
+  if(!fresh?.admin||fresh.id!==portalInfo.id)leaveManager()
+ }catch{/* Retry on the next check without losing unsaved changes. */}
 }
 document.addEventListener('visibilitychange',guard)
 setInterval(guard,30000)

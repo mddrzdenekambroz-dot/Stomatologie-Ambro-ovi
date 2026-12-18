@@ -31,7 +31,7 @@ async function call(path,body){
  if(body&&proof)headers['X-Clinic-Proof']=proof
  try{res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,credentials:'same-origin',cache:'no-store',redirect:'error',body:body?JSON.stringify(body):undefined})}
  catch{throw Error('Portál se nemůže spojit se serverem. Zkontrolujte připojení nebo otevřete odkaz znovu v nové kartě.')}
- if(res.status===401){location.replace('/');throw Error('Přihlaste se znovu.')}
+ if(res.status===401){leavePortal();throw Error('Přihlaste se znovu.')}
  let obj
  try{obj=await res.json()}catch{throw Error('Server nevrátil platnou odpověď. Otevřete prosím znovu odkaz na portál.')}
  if(!res.ok)throw Object.assign(Error(obj.error||'Operace se nezdařila.'),{field:obj.field,status:res.status})
@@ -256,10 +256,22 @@ function enter(mode='login',notice='',newTab=false){
  })
 }
 
+let leavingPortal=false
+function leavePortal(broadcast=false){
+ if(leavingPortal)return
+ leavingPortal=true
+ if(broadcast)try{localStorage.setItem('clinic-logout',String(Date.now()))}catch{}
+ teamPresence.stop();assignments.stop();messenger.stop();clinicDiary.stop()
+ $('dlg').close()
+ $('dlg').replaceChildren()
+ $('root').replaceChildren()
+ $('flash').textContent=''
+ location.replace('/')
+}
 async function logout(){
  teamPresence.stop()
- try{await call('logout',{});try{localStorage.setItem('clinic-logout',String(Date.now()))}catch{}location.replace('/')}
- catch(e){teamPresence.start(user.id);flash('Odhlášení se nezdařilo. Zkuste to znovu.')}
+ try{await call('logout',{});leavePortal(true)}
+ catch(e){if(!leavingPortal){teamPresence.start(user.id);flash('Odhlášení se nezdařilo. Zkuste to znovu.')}}
 }
 function modal(title,body){
  const dialog=$('dlg')
@@ -366,7 +378,8 @@ function password(){
  $('act').elements.old.focus()
  processForm(async d=>{
   if(d.password!==d.repeat)throw Error('Hesla se liší.')
-  await call('password',{old:d.old,password:d.password,otp:d.otp});location.replace('/')
+  await call('password',{old:d.old,password:d.password,otp:d.otp})
+  leavePortal(true)
  })
 }
 function tile(url,title,subtitle,icon,primary=false){
@@ -530,14 +543,16 @@ async function init(){
  }
 }
 async function checkSession(){
- if(document.hidden||!user||$('securitySubmit')?.disabled)return
+ if(document.hidden||!user||leavingPortal||$('securitySubmit')?.disabled)return
  if(page==='ceniky')priceDate()
  const mfaBefore=user.mfa
  try{const latest=await call('state')
- if($('securitySubmit')?.disabled||mfaBefore!==user.mfa)return
+ if(leavingPortal||$('securitySubmit')?.disabled||mfaBefore!==user.mfa)return
+ if(latest.user===undefined)return
+ if(latest.user?.id!==user.id)return leavePortal()
  if(JSON.stringify(user)!==JSON.stringify(latest.user))location.reload()
  else updateInbox()
- }catch{location.replace('/')}
+ }catch{/* Retry transient errors without discarding the active form. */}
 }
 window.onhashchange=event=>{
  if(mobileInstall.route(event))return
@@ -552,7 +567,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('messag
 window.addEventListener('pagehide',()=>{teamNotices.stop();assignments.stop();messenger.stop();clinicDiary.stop()})
 document.addEventListener('visibilitychange',checkSession)
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user){teamNotices.stop();location.replace('/')}})
+window.addEventListener('storage',e=>{if(e.key==='clinic-logout'&&user)leavePortal()})
 setInterval(checkSession,30000)
 init()
 

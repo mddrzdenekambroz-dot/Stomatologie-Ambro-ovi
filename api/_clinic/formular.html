@@ -639,23 +639,34 @@ try{
 }catch{}
 if(portal)$('remember').parentElement.hidden=true
 if(!canSend)document.querySelectorAll('[data-review],.delivery').forEach(x=>x.hidden=true)
-let draftTimer,draftBusy=false,draftAgain=false
+let draftTimer,draftBusy=false,draftAgain=false,exiting=false
+function leave(){
+ if(exiting)return
+ exiting=true;dirty=false;draftAgain=false
+ clearTimeout(draftTimer)
+ teamPresence.stop()
+ document.body.replaceChildren()
+ location.replace('/')
+}
 async function pushDraft(){
  clearTimeout(draftTimer)
- if(!portal||!dirty)return
+ if(!portal||!dirty||exiting)return
  if(draftBusy){draftAgain=true;return}
  draftBusy=true
  const body=JSON.stringify({store,account:profileSeed.id})
  try{
   const result=await fetch('/api/draft',{method:'POST',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},cache:'no-store',credentials:'same-origin',redirect:'error',body})
+  if(result.status===401)return leave()
   if(!result.ok)throw Error()
   const ack=await result.json()
+  if(exiting)return
   if(ack.ok!==true)throw Error()
   if(JSON.stringify({store,account:profileSeed.id})===body){
    $('saveState').textContent='Výkaz byl uložen do vašeho účtu.'
    dirty=false;pending.clear()
   }else draftAgain=true
  }catch{
+  if(exiting)return
   $('saveState').innerHTML='Výkaz není uložen. <button class="link" id="retryDraft">Uložit znovu</button> Při potížích stáhněte zálohu.'
   $('retryDraft').onclick=()=>pushDraft()
  }finally{
@@ -983,7 +994,7 @@ $('remember').onchange=()=>{
  saveState()
 }
 let mailLaunch=0
-window.addEventListener('beforeunload',e=>{if(sending||dirty&&!saving&&Date.now()-mailLaunch>1400){e.preventDefault();e.returnValue=''}})
+window.addEventListener('beforeunload',e=>{if(!exiting&&(sending||dirty&&!saving&&Date.now()-mailLaunch>1400)){e.preventDefault();e.returnValue=''}})
 
 
 const validWeek=week=>Array.isArray(week)&&week.length===7&&week.every(v=>v===''||Number.isInteger(v)&&v>=0&&v<=1440&&v%30===0)
@@ -1134,7 +1145,9 @@ function review(){
     target.textContent='Čekám na přijetí obou adres poštovním serverem…'
     try{
      const res=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},cache:'no-store',credentials:portal?'same-origin':'omit',redirect:'error',body:JSON.stringify({name,month,reportId,body,csv})})
+     if(portal&&res.status===401)return leave()
      const reply=await res.json()
+     if(exiting)return
      if(res.ok&&reply.ok===true&&reply.reportId===reportId){
       book.rules=engine.rules;book.creditLunch=true
       book.sent=new Date().toLocaleString('cs-CZ',{timeZone:'Europe/Prague'})
@@ -1143,7 +1156,7 @@ function review(){
       $('back').textContent='Zavřít'
      }else target.textContent=reply.error||'Přijetí zprávy není potvrzené. Ověřte stav u správce.'
     }catch{target.textContent='Přijetí zprávy není potvrzené. Před dalším odesláním ověřte stav u správce.'}
-    finally{sending=false;$('modal').querySelectorAll('button').forEach(b=>b.disabled=false);$('sendNow').disabled=!!book.sent}
+    finally{sending=false;if(!exiting){$('modal').querySelectorAll('button').forEach(b=>b.disabled=false);$('sendNow').disabled=!!book.sent}}
    }
  }
 }
@@ -1574,16 +1587,19 @@ if(portal){
  brand.append(link)
  const id=profileSeed.id
  teamPresence.start(Number(id.slice(5)))
- let exiting=false
  async function verify(){
   if(document.hidden||exiting)return
   try{
-   const fresh=(await (await fetch('/api/state',{cache:'no-store'})).json()).user
+   const res=await fetch('/api/state',{cache:'no-store'})
+   if([401,403].includes(res.status))return leave()
+   if(!res.ok)return
+   const {user:fresh,online,mail}=await res.json()
+   if(exiting||fresh===undefined)return
    if(!fresh||'ucet-'+fresh.id!==id||(!fresh.admin&&!fresh.permissions.includes('attendance')))return leave()
-   if(!fresh.admin&&fresh.permissions.includes('submit')!==canSend)location.reload()
-  }catch{leave()}
+   const allowed=(fresh.admin||fresh.permissions.includes('submit'))&&(!online||mail)
+   if(allowed!==canSend)location.reload()
+  }catch{/* Retry transient errors without discarding the draft. */}
  }
- function leave(){exiting=true;dirty=false;document.body.replaceChildren();location.replace('/')}
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  window.addEventListener('storage',e=>{if(e.key==='clinic-logout')leave()})
  setInterval(verify,30000)

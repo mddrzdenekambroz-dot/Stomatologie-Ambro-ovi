@@ -402,11 +402,16 @@ const messenger=(()=>{
         }
       }catch(e){
         if(alive()&&seq===indexSeq)fail(e)
-      }finally{if(seq===indexSeq)loading=false}
+      }finally{
+        if(seq===indexSeq){
+          loading=false
+          updates.reset()
+        }
+      }
     }
     function tick(){
       if(!alive()){if(active)stop();return}
-      if(!document.hidden&&!loading&&!pending.size)refresh()
+      if(!loading&&!pending.size)return refresh()
     }
     $('chatNew').onclick=()=>create(false)
     roomList.onclick=e=>{
@@ -421,9 +426,7 @@ const messenger=(()=>{
       refresh()
       return true
     }
-    const timer=setInterval(tick,8000)
-    document.addEventListener('visibilitychange',tick)
-    window.addEventListener('clinic-notice',tick)
+    const updates=teamPresence.poll('chat',8000,tick)
     window.addEventListener('pagehide',stop)
     cleanup=()=>{
       active=false
@@ -431,9 +434,7 @@ const messenger=(()=>{
       unwatch()
       online.clear()
       typing={}
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange',tick)
-      window.removeEventListener('clinic-notice',tick)
+      updates.stop()
       window.removeEventListener('pagehide',stop)
       people.clear()
       rooms=[]
@@ -446,7 +447,7 @@ const messenger=(()=>{
       notice.hidden=true
     }
     welcome()
-    await refresh()
+    await updates.run()
   }
   return {open,stop,follow:id=>visit?.(id),hasDraft:()=>!!dirty?.()}
 })()

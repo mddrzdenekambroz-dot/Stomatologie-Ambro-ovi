@@ -128,7 +128,7 @@ def handle(app, token, user, data):
           and type(room) is int and 0 <= room < 2**53
           and type(data['visible']) is bool and type(data['typing']) is bool
           and (not room or mode=='chat') and (not data['typing'] or (room and data['visible'])))
-    own, sessions = app.auth.presence_sessions(token)
+    own, sessions = app.auth.presence_sessions(token, only_self=(mode=='ping'))
     check(own in sessions,'Přihlaste se znovu.',401)
     check(mode=='ping' or (mode=='accounts' and user['admin'])
           or (mode in ('chat','assignments') and visible(sessions[own],mode)),

@@ -17,6 +17,8 @@ PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', 'diar', 'edi
 SESSION_TTL = 8 * 60 * 60
 MAX_SESSIONS = 5
 MAX_PENDING = 50
+MAX_LIMIT_BUCKETS = 2048
+LIMIT_TTL = 5 * 60
 ENROLL_TTL = 10 * 60
 ITERATIONS = 600_000
 _BAD_LOGIN = 'Nesprávné uživatelské jméno nebo heslo.'
@@ -225,8 +227,10 @@ class Auth:
                 CREATE TABLE IF NOT EXISTS auth_settings (
                     key TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value IN (0,1))
                 );
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS auth_limits (
-                    bucket BLOB PRIMARY KEY, expires INTEGER NOT NULL, failures INTEGER NOT NULL
+                    bucket BLOB PRIMARY KEY, expires INTEGER NOT NULL, failures INTEGER NOT NULL,
+                    pending INTEGER NOT NULL DEFAULT 0
                 );
                 INSERT OR IGNORE INTO auth_settings VALUES('registration',1);
                 CREATE TABLE IF NOT EXISTS auth_changes (
@@ -234,6 +238,9 @@ class Auth:
                     account INTEGER, status TEXT NOT NULL, permissions TEXT NOT NULL
                 );
             """)
+            # The transaction above also protects concurrent upgrades of an existing clinic.
+            if not any(row['name'] == 'pending' for row in db.execute('PRAGMA table_info(auth_limits)')):
+                db.execute('ALTER TABLE auth_limits ADD COLUMN pending INTEGER NOT NULL DEFAULT 0')
 
     @contextmanager
     def _connection(self, write=False):
@@ -325,31 +332,47 @@ class Auth:
         return token, _public(row)
 
     def guarded(self, address, account, operation):
+        """Reserve both limits together, without holding a DB lock during password hashing."""
+        account = unicodedata.normalize('NFC', account)
         pair = ('login-v1', address, account)
-        keys = tuple(hashlib.sha256(json.dumps(key).encode()).digest() for key in (pair,pair[:2]))
-        now = int(time.time())
-        with self._connection() as db:
-            for key, maximum in zip(keys,(8,40)):
-                count = db.execute('SELECT failures FROM auth_limits WHERE bucket=? AND expires>?',
-                                   (key,now)).fetchone()
-                if count and count[0]>=maximum:
-                    raise RateLimited('Příliš mnoho neúspěšných pokusů. Počkejte pět minut.')
+        keys = tuple(hashlib.sha256(json.dumps(key).encode()).digest() for key in (pair, pair[:2]))
+        windows = {}
+        limited = 'Příliš mnoho neúspěšných pokusů. Počkejte pět minut.'
+        with self._connection(write=True) as db:
+            now = int(time.time())
+            db.execute('DELETE FROM auth_limits WHERE expires<=?', (now,))
+            for key, maximum in zip(keys, (8, 40)):
+                db.execute('INSERT OR IGNORE INTO auth_limits(bucket,expires,failures) VALUES (?,?,0)',
+                           (key, now + LIMIT_TTL))
+                row = db.execute('SELECT expires,failures,pending FROM auth_limits WHERE bucket=?',
+                                 (key,)).fetchone()
+                if row['failures'] + row['pending'] >= maximum:
+                    raise RateLimited(limited)
+                db.execute('UPDATE auth_limits SET pending=pending+1 WHERE bucket=?', (key,))
+                windows[key] = row['expires']
+            # Roll back both reservations instead of evicting an unexpired limit.
+            if db.execute('SELECT COUNT(*) FROM auth_limits').fetchone()[0] > MAX_LIMIT_BUCKETS:
+                raise RateLimited(limited)
+        success = failure = False
         try:
             result = operation()
+            success = True
+            return result
         except (FactorRequested, ProfileConflict):
             raise
         except ValueError:
-            with self._connection(write=True) as db:
-                db.execute('DELETE FROM auth_limits WHERE expires<=?',(now,))
-                for key in keys:
-                    db.execute('''INSERT INTO auth_limits(bucket,expires,failures) VALUES (?,?,1)
-                        ON CONFLICT(bucket) DO UPDATE SET failures=failures+1''',(key,now+300))
-                db.execute('''DELETE FROM auth_limits WHERE rowid IN (SELECT rowid FROM auth_limits
-                        ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET 2048)''')
+            failure = True
             raise
-        with self._connection(write=True) as db:
-            db.execute('DELETE FROM auth_limits WHERE bucket=? OR expires<=?',(keys[0],now))
-        return result
+        finally:
+            with self._connection(write=True) as db:
+                for key, expiry in windows.items():
+                    # A slow request must never change a newer five-minute window.
+                    db.execute('''UPDATE auth_limits SET pending=pending-1,
+                                  failures=CASE WHEN ? THEN 0 ELSE failures+? END
+                                  WHERE bucket=? AND expires=?''',
+                               (success and key == keys[0], failure, key, expiry))
+                    db.execute('DELETE FROM auth_limits WHERE bucket=? AND failures=0 AND pending=0',
+                               (key,))
 
     def login(self, data):
         _require(isinstance(data, dict), _BAD_LOGIN)
@@ -386,17 +409,27 @@ class Auth:
                 (digest, int(time.time()))).fetchone()
             return _public(row) if row else None
 
-    def presence_sessions(self, token):
+    def presence_sessions(self, token, *, only_self=False):
         """Return separate opaque keys for live signals, never reusable for authentication."""
         def key(digest):
             return hashlib.sha256(b'presence-v1/'+digest).hexdigest()
+        digest = _token_digest(token)
+        if not digest:
+            return None, {}
         with self._connection() as db:
-            rows = db.execute("""SELECT a.id,a.admin,a.status,a.permissions,s.token_hash
+            query = """SELECT a.id,a.admin,a.status,a.permissions,s.token_hash
                 FROM clinic_profiles AS a JOIN auth_sessions AS s ON a.id=s.account
-                WHERE a.status='active' AND s.expires>?""", (int(time.time()),))
-            return key(_token_digest(token)), {
+                WHERE a.status='active' AND s.expires>?"""
+            params = (int(time.time()),)
+            if only_self:
+                query += ' AND s.token_hash=?'
+                params += (digest,)
+            rows = db.execute(query, params)
+            own = key(digest)
+            sessions = {
                 key(r['token_hash']): dict(id=r['id'],admin=r['admin'],status=r['status'],
                                             permissions=json.loads(r['permissions'])) for r in rows}
+            return (own, sessions) if own in sessions else (None, {})
 
     def logout(self, token):
         digest = _token_digest(token)
@@ -522,8 +555,10 @@ class Auth:
                                              row['digest']), 'Původní heslo není správné.')
         return row['digest']
 
-    def password(self, user_id, old, new, otp=None):
+    def password(self, user_id, old, new, otp=None, *, token):
         uid = _id(user_id)
+        session = _token_digest(token)
+        _require(session, 'Přihlaste se prosím znovu.')
         new = _password(new)
         previous = self._reauth(uid, old)
         _require(new != old, 'Vyberte jiné heslo než dosavadní.')
@@ -531,8 +566,10 @@ class Auth:
         digest = _derive(new, salt, ITERATIONS)
         with self._connection(write=True) as db:
             cur = db.execute("UPDATE auth_accounts SET salt=?,iterations=?,digest=? "
-                             "WHERE id=? AND digest=? AND status='active'",
-                             (salt, ITERATIONS, digest, uid, previous))
+                             "WHERE id=? AND digest=? AND status='active' AND EXISTS ("
+                             "SELECT 1 FROM auth_sessions WHERE account=auth_accounts.id "
+                             "AND token_hash=? AND expires>?)",
+                             (salt, ITERATIONS, digest, uid, previous, session, int(time.time())))
             _require(cur.rowcount == 1, 'Účet byl mezitím změněn. Přihlaste se znovu.')
             _consume_factor(db, uid, otp)
             db.execute('DELETE FROM auth_sessions WHERE account=?', (uid,))

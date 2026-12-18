@@ -3,8 +3,49 @@ const teamPresence=(()=>{
  const empty=()=>({online:[],typing:{},available:false})
  let uid=0,tab='',seq=0,mode='ping',listener=null,current=empty()
  let activeRoom=0,typing=false,hidden=false,timer,quiet,expiry,pending=0,queued=false
+ let lastActivity=0,shownBefore=false
  const requests=new Set()
  const visible=()=>!hidden&&!document.hidden
+ const connected=()=>visible()&&navigator.onLine!==false
+ const idle=()=>Date.now()-lastActivity>=60000
+ function activity(){
+  if(!uid||!connected())return
+  const wake=idle()
+  lastActivity=Date.now()
+  if(wake){
+   schedule()
+   window.dispatchEvent(new Event('clinic-resume'))
+  }
+ }
+ // Keep a fallback refresh even when the user has disabled in-app alerts.
+ // A notice or a manual refresh restarts the interval, avoiding a second read
+ // just after the first. No periodic wakeups while hidden or offline.
+ function poll(kind,interval,refresh){
+  const controller=new AbortController()
+  const options={signal:controller.signal}
+  let next,running=false,queued=false
+  function reset(){
+   clearTimeout(next)
+   if(!running&&!options.signal.aborted&&connected())next=setTimeout(run,interval*(idle()?2:1))
+  }
+  async function run(event){
+   if(event?.detail?.kinds&&!event.detail.kinds.includes(kind))return
+   clearTimeout(next)
+   if(!connected()||options.signal.aborted)return
+   // A notice arriving during a slow read may be newer than its snapshot.
+   if(running){queued=true;return}
+   running=true
+   try{await refresh()}
+   finally{
+    running=false
+    if(queued){queued=false;run()}
+    else reset()
+   }
+  }
+  document.addEventListener('visibilitychange',run,options)
+  for(const name of ['online','offline','clinic-notice','clinic-resume'])window.addEventListener(name,run,options)
+  return {run,reset,stop(){controller.abort();clearTimeout(next)}}
+ }
  function notify(value){
   current=value
   if(listener)listener(value)
@@ -42,7 +83,8 @@ const teamPresence=(()=>{
   const controller=new AbortController()
   requests.add(controller)
   const cancel=setTimeout(()=>controller.abort(),6000)
-  let delay=mode==='chat'?(activeRoom?1550:3000):4500
+  // The server expires typing after 5 s and presence after 55 s.
+  let delay=mode==='chat'?(activeRoom&&(!idle()||writing)?1550:3000):idle()?15000:4500
   try{
    const res=await fetch('/api/presence',{method:'POST',credentials:'same-origin',cache:'no-store',
     redirect:'error',keepalive:!shown,signal:controller.signal,
@@ -53,9 +95,9 @@ const teamPresence=(()=>{
     throw Error()
    }
    const state=await res.json()
-   if(pending===data.seq&&shown&&visible()&&state.notices)teamNotices.receive(state.notices)
+   if(pending===data.seq&&shown&&connected()&&state.notices)teamNotices.receive(state.notices,data.user)
    if(!state.available)throw Error()
-   if(pending!==data.seq||mode!==data.mode||!shown||!visible())return
+   if(pending!==data.seq||mode!==data.mode||!shown||!connected())return
    clearTimeout(expiry)
    if(mode!=='ping'){
     notify(state)
@@ -88,13 +130,18 @@ const teamPresence=(()=>{
   }
  }
  function change(){
+  if(!uid)return
   clearTimeout(timer)
-  if(!visible()||navigator.onLine===false){
+  if(!connected()){
    clearTyping()
    clearTimeout(expiry)
    notify(empty())
-   if(!visible())pulse()
-  }else schedule()
+   if(!visible()&&shownBefore)pulse()
+  }else{
+   lastActivity=Date.now()
+   schedule()
+  }
+  shownBefore=visible()
  }
  function stop(){
   teamNotices.stop()
@@ -112,13 +159,16 @@ const teamPresence=(()=>{
   if(!tab){
    tab=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
    document.addEventListener('visibilitychange',change)
-   window.addEventListener('pagehide',()=>{if(!document.hidden){hidden=true;change()}})
-   window.addEventListener('pageshow',()=>{hidden=false;change()})
+   window.addEventListener('pagehide',()=>{hidden=true;change()})
+   window.addEventListener('pageshow',()=>{if(hidden){hidden=false;change()}})
+   for(const name of ['pointerdown','keydown','wheel','input'])document.addEventListener(name,activity,{capture:true,passive:true})
    window.addEventListener('offline',change)
    window.addEventListener('online',change)
    window.addEventListener('storage',e=>{if(e.key==='clinic-logout')stop()})
   }
   uid=id
+  lastActivity=Date.now()
+  shownBefore=visible()
   teamNotices.start(id)
   schedule()
  }
@@ -131,5 +181,5 @@ const teamPresence=(()=>{
    item.classList.toggle('is-online',current.online.includes(Number(item.dataset.liveId)))
   }
  }
- return {start,stop,watch,input,room,marker,paint}
+ return {start,stop,watch,input,room,marker,paint,poll}
 })();

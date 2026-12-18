@@ -84,8 +84,8 @@ def persist(store,owner,revision,payload,views,*,actor=None):
             _put(db,owner,'manager',payload)
             version+=1
             _put(db,owner,'revision',version)
-        for mod,html in views.items():
-            _put(db,0,mod,html)
+        # Staff views are always derived from the validated model by read().
+        # Keep legacy entries untouched, but never store duplicate HTML.
         return version
 
 

@@ -135,13 +135,15 @@ def _pack(folder):
     return out.getvalue()
 
 
-def _unpack(folder, payload):
+def _unpack(folder, payload, *, auth_only=False):
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         names = archive.namelist()
         if (len(names) != len(set(names)) or not set(names) <= set(FILES)
                 or sum(f.file_size for f in archive.infolist()) > MAX_SIZE):
             raise Unavailable()
         for name in names:
+            if auth_only and name != 'ucty.db':
+                continue
             path = folder / name
             with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600),'wb') as f:
                 f.write(archive.read(name))
@@ -157,7 +159,8 @@ def _check_owner(folder):
 
 
 class State:
-    def __init__(self):
+    def __init__(self, *, auth_only=False):
+        self._auth_only = bool(auth_only)
         self._tmp = None
         self.exists = False
         self._tag = None
@@ -167,6 +170,11 @@ class State:
             raise Unavailable()
         self._name = 'portal-v1/' + scope + '.bin'
         self._aad = _MAGIC + self._name.encode('ascii')
+
+    @property
+    def auth_only(self):
+        """Only the account database is extracted. This snapshot cannot be committed."""
+        return self._auth_only
 
     def __enter__(self):
         if self._tmp is not None or hasattr(self, 'folder'):
@@ -183,9 +191,10 @@ class State:
                     raise Unavailable()
                 offset = len(_MAGIC)
                 plain = self._cipher.decrypt(sealed[offset:offset+12], sealed[offset+12:], self._aad)
-                _unpack(self.folder, plain)
+                _unpack(self.folder, plain, auth_only=self.auth_only)
                 _check_owner(self.folder)
-                self._digest = hashlib.sha256(plain).digest()
+                if not self.auth_only:
+                    self._digest = hashlib.sha256(plain).digest()
                 self._tag = _etag(tag)
                 self.exists = True
             return self
@@ -194,7 +203,7 @@ class State:
             raise Unavailable() from None
 
     def commit(self, *, bootstrap=False):
-        if not self._tmp or (not self.exists and bootstrap is not True):
+        if self.auth_only or not self._tmp or (not self.exists and bootstrap is not True):
             raise Unavailable()
         if bootstrap and self.exists:
             raise Conflict()

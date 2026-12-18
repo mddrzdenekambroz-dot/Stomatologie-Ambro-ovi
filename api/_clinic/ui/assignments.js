@@ -240,7 +240,11 @@ const assignments=(()=>{
         error.textContent=e.message||'Načtení se nezdařilo. Zkuste obnovit přehled.'
         if(!data)$('asCount').textContent='Přehled není dostupný'
       }finally{
-        if(current()&&seq===generation){loading=false;refresh.disabled=false}
+        if(current()&&seq===generation){
+          loading=false
+          refresh.disabled=false
+          updates.reset()
+        }
       }
     }
     async function submit(form,key,payload){
@@ -308,24 +312,19 @@ const assignments=(()=>{
       refreshData()
       return true
     }
-    const poll=()=>{if(!document.hidden)refreshData()}
-    const timer=setInterval(poll,20000)
-    document.addEventListener('visibilitychange',poll)
-    window.addEventListener('clinic-notice',poll)
+    const updates=teamPresence.poll('task',20000,refreshData)
     window.addEventListener('pagehide',stop)
     cleanup=()=>{
       alive=false
       generation++
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange',poll)
-      window.removeEventListener('clinic-notice',poll)
+      updates.stop()
       window.removeEventListener('pagehide',stop)
       notes.clear()
       requests.clear()
       data=null
       board.replaceChildren()
     }
-    return refreshData()
+    return updates.run()
   }
   return {open,stop,follow:id=>visit?.(id),hasDraft:()=>!!dirty?.()}
 })()
