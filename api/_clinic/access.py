@@ -9,6 +9,7 @@ import json
 
 import shared_ops
 import shared_team
+import staff
 import shared_shifts
 
 
@@ -41,7 +42,10 @@ def _verify(expected,current):
 
 def manager(store,owner):
     with _transaction(store) as db:
-        return _load(db,owner)
+        model, version = _load(db,owner)
+        if model is not None:
+            staff.prepare(model)
+        return model, version
 
 
 def initialized(store,owner):
@@ -49,12 +53,29 @@ def initialized(store,owner):
         return db.execute("SELECT 1 FROM state WHERE owner=? AND kind='manager'",(owner,)).fetchone() is not None
 
 
-def persist(store,owner,revision,payload,views):
+def _prepare(db, owner, current):
+    flags = ('pilotRemoved', 'staffImported')
+    before = [current.get('team', {}).get(key) for key in flags]
+    backup = staff.prepare(current)
+    if backup:
+        # Never include the recovery record in the browser payload or ordinary views.
+        db.execute("INSERT OR IGNORE INTO state(owner,kind,value) VALUES(?, 'pilot-team-backup', ?)",
+                   (owner, json.dumps(backup, ensure_ascii=True, separators=(',', ':'))))
+    return before != [current['team'].get(key) for key in flags]
+
+
+def persist(store,owner,revision,payload,views,*,actor=None):
     with _transaction(store,True) as db:
         current,version=_load(db,owner)
         _verify(revision,version)
-        shared_ops.prepare_stock(current,payload,owner)
-        if current!=payload:
+        # Reject saves from pre-migration tabs. A reload will obtain the clean roster.
+        team = payload.get('team') or {}
+        migrated = current is not None and _prepare(db, owner, current)
+        expected = current['team'] if current is not None else staff.initial()
+        if not team.get('pilotRemoved') or (expected.get('staffImported') and not team.get('staffImported')):
+            raise Conflict('Seznam zaměstnanců se změnil. Obnovte stránku.')
+        shared_ops.prepare_stock(current,payload,actor if actor is not None else owner)
+        if migrated or current!=payload:
             _put(db,owner,'manager',payload)
             version+=1
             _put(db,owner,'revision',version)
@@ -109,6 +130,7 @@ def edit_module(store,owner,actor,mod,revision,action):
         current,version=_load(db,owner)
         _verify(revision,version)
         if current is None:raise ValueError('Správce musí nejdřív otevřít Vedení kliniky.')
+        _prepare(db, owner, current)
         if mod=='agenda':_agenda(current,action)
         elif mod=='stock':shared_ops.change(current,mod,action,actor=actor)
         else:handler.change(current,mod,action)

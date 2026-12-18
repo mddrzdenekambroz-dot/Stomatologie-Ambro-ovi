@@ -77,6 +77,13 @@ def _email(value):
     return local + '@' + domain.lower()
 
 
+def _phone(value):
+    phone = re.sub(r'[\s()-]', '', _text(value, 'Telefon', 32))
+    _require(re.fullmatch(r'(?:[1-9][0-9]{8}|(?:\+|00)[1-9][0-9]{7,14})', phone),
+             'Zadejte devět číslic nebo celé číslo s mezinárodní předvolbou.')
+    return '+' + phone[2:] if phone.startswith('00') else phone
+
+
 def _password(value):
     _require(isinstance(value, str) and 12 <= len(value) <= 128,
              'Heslo musí mít 12 až 128 znaků.')
@@ -103,7 +110,7 @@ def _id(value):
 
 def _public(row):
     return {**{k: row[k] for k in ('id', 'username', 'name', 'role', 'email', 'status')},
-            'admin': bool(row['admin']), 'mfa': bool(row['mfa']),
+            'admin': bool(row['admin']), 'owner': bool(row['owner']), 'mfa': bool(row['mfa']),
             'permissions': json.loads(row['permissions'])}
 
 
@@ -197,6 +204,20 @@ class Auth:
                     SELECT a.id, a.username, a.name, a.role, a.email, a.status, a.admin, a.permissions,
                            EXISTS (SELECT 1 FROM auth_mfa WHERE account=a.id) AS mfa
                     FROM auth_accounts AS a;
+                CREATE TABLE IF NOT EXISTS auth_phones (
+                    account INTEGER PRIMARY KEY REFERENCES auth_accounts(id) ON DELETE CASCADE,
+                    phone TEXT NOT NULL
+                );
+                -- The sole bootstrap owner is the stable key of the shared workspace.
+                -- A second administrator always has their own login and private draft.
+                CREATE TABLE IF NOT EXISTS auth_coadmin (
+                    slot INTEGER PRIMARY KEY CHECK(slot=1),
+                    account INTEGER NOT NULL UNIQUE REFERENCES auth_accounts(id) ON DELETE CASCADE
+                );
+                CREATE VIEW IF NOT EXISTS clinic_profiles AS
+                    SELECT p.id,p.username,p.name,p.role,p.email,p.status,p.permissions,p.mfa,
+                           p.admin AS owner,(p.admin OR c.account IS NOT NULL) AS admin
+                    FROM auth_profiles p LEFT JOIN auth_coadmin c ON p.id=c.account;
                 CREATE TABLE IF NOT EXISTS auth_settings (
                     key TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value IN (0,1))
                 );
@@ -236,7 +257,7 @@ class Auth:
     def set_registration(self, actor_id, value):
         _require(type(value) is bool, 'Neplatný stav registrace.')
         with self._connection(write=True) as db:
-            _require(db.execute("SELECT 1 FROM auth_accounts WHERE id=? AND admin=1 "
+            _require(db.execute("SELECT 1 FROM clinic_profiles WHERE id=? AND admin=1 "
                                 "AND status='active'", (_id(actor_id),)).fetchone(),
                      'Změnu může provést pouze správce.')
             db.execute("UPDATE auth_settings SET value=? WHERE key='registration'", (int(value),))
@@ -257,6 +278,7 @@ class Auth:
         name = _validate(data, 'name', _text, 'Jméno a příjmení', 100)
         role = _validate(data, 'role', _text, 'Pozice', 100)
         email = _validate(data, 'email', _email)
+        phone = _validate(data, 'phone', _phone)
         salt = secrets.token_bytes(16)
         digest = _derive(_validate(data, 'password', _password), salt, ITERATIONS)
         with self._connection(write=True) as db:
@@ -279,7 +301,8 @@ class Auth:
                 (username, name, role, email, int(bootstrap),
                  'active' if bootstrap else 'pending',
                  json.dumps(PERMISSIONS if bootstrap else []), salt, ITERATIONS, digest))
-            created = db.execute('SELECT * FROM auth_profiles WHERE id=?',
+            db.execute('INSERT INTO auth_phones VALUES(?,?)', (cur.lastrowid, phone))
+            created = db.execute('SELECT * FROM clinic_profiles WHERE id=?',
                                  (cur.lastrowid,)).fetchone()
             return self._session(db, created) if start_session else _public(created)
 
@@ -337,7 +360,7 @@ class Auth:
         _require(row is not None and hmac.compare_digest(digest, row['digest']), _BAD_LOGIN)
         with self._connection(write=True) as db:
             # Recheck after hashing so changing a password cannot resurrect an old session.
-            current = db.execute('SELECT p.*, a.digest FROM auth_profiles AS p '
+            current = db.execute('SELECT p.*, a.digest FROM clinic_profiles AS p '
                                  'JOIN auth_accounts AS a ON p.id=a.id WHERE p.id=?',
                                  (row['id'],)).fetchone()
             _require(current and hmac.compare_digest(digest, current['digest']), _BAD_LOGIN)
@@ -354,7 +377,7 @@ class Auth:
             return None
         with self._connection() as db:
             row = db.execute("""
-                SELECT a.* FROM auth_profiles AS a JOIN auth_sessions AS s ON a.id=s.account
+                SELECT a.* FROM clinic_profiles AS a JOIN auth_sessions AS s ON a.id=s.account
                 WHERE s.token_hash=? AND s.expires>? AND a.status='active'""",
                 (digest, int(time.time()))).fetchone()
             return _public(row) if row else None
@@ -365,7 +388,7 @@ class Auth:
             return hashlib.sha256(b'presence-v1/'+digest).hexdigest()
         with self._connection() as db:
             rows = db.execute("""SELECT a.id,a.admin,a.status,a.permissions,s.token_hash
-                FROM auth_accounts AS a JOIN auth_sessions AS s ON a.id=s.account
+                FROM clinic_profiles AS a JOIN auth_sessions AS s ON a.id=s.account
                 WHERE a.status='active' AND s.expires>?""", (int(time.time()),))
             return key(_token_digest(token)), {
                 key(r['token_hash']): dict(id=r['id'],admin=r['admin'],status=r['status'],
@@ -377,19 +400,51 @@ class Auth:
             with self._connection(write=True) as db:
                 db.execute('DELETE FROM auth_sessions WHERE token_hash=?', (digest,))
 
-    def users(self):
+    def users(self, *, contacts=False):
         with self._connection() as db:
-            return [_public(row) for row in db.execute(
-                "SELECT * FROM auth_profiles ORDER BY status='pending' DESC,admin DESC,name,id")]
+            rows = db.execute("""SELECT p.*,COALESCE(t.phone,'') AS phone FROM clinic_profiles p
+                                 LEFT JOIN auth_phones t ON t.account=p.id
+                                 ORDER BY p.status='pending' DESC,p.admin DESC,p.name,p.id""")
+            return [dict(_public(r), phone=r['phone']) if contacts else _public(r) for r in rows]
+
+    def coadmin(self, actor_id, token, data):
+        """Approve or suspend the other administrator after owner reauthentication."""
+        uid, target = _id(actor_id), _id(data.get('id'))
+        give = data.get('grant')
+        _require(type(give) is bool and uid != target)
+        previous = self._reauth(uid, data.get('password'))
+        with self._connection(write=True) as db:
+            owner = db.execute("""SELECT 1 FROM auth_accounts a JOIN auth_sessions s ON s.account=a.id
+                WHERE a.id=? AND a.admin=1 AND a.status='active' AND a.digest=?
+                AND s.token_hash=? AND s.expires>?""", (uid, previous, _token_digest(token), int(time.time())))
+            _require(owner.fetchone(), 'Změnu musí potvrdit původní správce.')
+            row = db.execute('SELECT * FROM clinic_profiles WHERE id=?', (target,)).fetchone()
+            _require(row and not row['owner'] and row['status']==data.get('previous')
+                     and row['username']==data.get('username'), 'Účet se změnil. Obnovte seznam.')
+            _consume_factor(db, uid, data.get('otp'))
+            if give:
+                _require(not row['admin'] and row['status'] in ('pending','active')
+                         and not db.execute('SELECT 1 FROM auth_coadmin').fetchone(),
+                         'Zkontrolujte účet a stávající správce.')
+                db.execute('INSERT INTO auth_coadmin VALUES(1,?)', (target,))
+            else:
+                _require(db.execute('DELETE FROM auth_coadmin WHERE account=?', (target,)).rowcount==1,
+                         'Tento účet není druhým správcem.')
+            perms = json.dumps([k for k in PERMISSIONS if not k.startswith('no_')] if give else [])
+            db.execute('UPDATE auth_accounts SET status=?,permissions=? WHERE id=?',
+                       ('active' if give else 'disabled', perms, target))
+            db.execute('DELETE FROM auth_sessions WHERE account=?', (target,))
+            db.execute('INSERT INTO auth_changes(stamp,actor,account,status,permissions) VALUES(?,?,?,?,?)',
+                       (int(time.time()), uid, target, 'grant_admin' if give else 'revoke_admin', perms))
 
     def update(self, actor_id, data):
         _require(isinstance(data, dict))
         target = _id(data.get('id'))
         with self._connection(write=True) as db:
-            _require(db.execute("SELECT 1 FROM auth_accounts WHERE id=? AND admin=1 "
+            _require(db.execute("SELECT 1 FROM clinic_profiles WHERE id=? AND admin=1 "
                                 "AND status='active'", (_id(actor_id),)).fetchone(),
                      'Změnu může provést pouze správce.')
-            row = db.execute('SELECT * FROM auth_accounts WHERE id=?', (target,)).fetchone()
+            row = db.execute('SELECT * FROM clinic_profiles WHERE id=?', (target,)).fetchone()
             _require(row, 'Účet nebyl nalezen.')
             _require(not row['admin'] and data.get('admin', False) is False,
                      'Oprávnění správce nelze měnit.')
@@ -411,7 +466,7 @@ class Auth:
                        (int(time.time()),actor_id,target,status,json.dumps(permissions)))
             if status != 'active':
                 db.execute('DELETE FROM auth_sessions WHERE account=?', (target,))
-            return _public(db.execute('SELECT * FROM auth_profiles WHERE id=?',
+            return _public(db.execute('SELECT * FROM clinic_profiles WHERE id=?',
                                       (target,)).fetchone())
 
     def _reauth(self, uid, old):

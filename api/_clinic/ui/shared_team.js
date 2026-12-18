@@ -16,12 +16,15 @@ const sharedTeam=(()=>{
   processForm(({name})=>save({id:row.id,name:name.trim()}))
  }
  function roster(data,edit,root,save){
-  root.innerHTML=`<div class="between"><h2>${data.six?'Obsazení od 1. 6. 2028':'Současný tým'}</h2>
+  root.innerHTML=`<div class="between"><h2>Aktivní zaměstnanci</h2><span class="pill">${data.current.length}</span></div>
+    ${data.current.map(row=>`<div class="line"><div><b>${esc(row.name)}</b><p class="small">${esc(row.role)}</p></div></div>`).join('')||'<p class="empty">V evidenci nejsou aktivní zaměstnanci.</p>'}
+    <details style="margin-top:16px"><summary>Plán obsazení pracovišť</summary>
+    <div class="between"><h2>${data.six?'Obsazení od 1. 6. 2028':'Obsazení pracovišť'}</h2>
     <span class="pill">${data.six?'6 křesel':'2 křesla'}</span></div>
     ${edit?'<p class="small" style="margin:10px 0">Můžete upravit jména v plánu týmu. Přístup do portálu přiděluje správce samostatně.</p>':''}
     ${data.items.map((row,i)=>`<div class="line"><div><b>${esc(row.name)}</b><p class="small">${esc(row.role)} · ${esc(row.where)}</p></div>
       <div class="row">${row.named?'':'<span class="pill amber">Neobsazeno</span>'}
-      ${edit?`<button data-team-edit="${i}" aria-label="Upravit obsazení pro ${esc(row.where)}">${ic('pencil')}${row.named?'Upravit':'Obsadit'}</button>`:''}</div></div>`).join('')}`
+      ${edit?`<button data-team-edit="${i}" aria-label="Upravit obsazení pro ${esc(row.where)}">${ic('pencil')}${row.named?'Upravit':'Obsadit'}</button>`:''}</div></div>`).join('')}</details>`
   if(edit)for(const button of root.querySelectorAll('[data-team-edit]')){
    button.onclick=()=>rename(data.items[Number(button.dataset.teamEdit)],save)
   }

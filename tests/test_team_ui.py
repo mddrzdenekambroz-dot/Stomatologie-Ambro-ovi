@@ -1,0 +1,138 @@
+"""Use a private temporary clinic and synthetic staff to exercise the mobile roster."""
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1] / 'api' / '_clinic'
+sys.path.insert(0, str(ROOT))
+import portal
+
+STAFF = [['První Osoba', 'Recepční'], ['Druhá Osoba', 'Lékařka']]
+
+
+class TeamUITest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(executable_path=shutil.which('chromium'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def setUp(self):
+        env = patch.dict(os.environ, CLINIC_STAFF_IMPORT=json.dumps(STAFF))
+        env.start()
+        self.addCleanup(env.stop)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        app = portal.serve(ROOT, {'bind': '127.0.0.1', 'port': 0}, folder=Path(temp.name))
+        threading.Thread(target=ThreadingHTTPServer.serve_forever, args=(app, 0.03), daemon=True).start()
+        self.addCleanup(app.server_close)
+        self.addCleanup(app.shutdown)
+        account = dict(username='spravce', email='manager@example.test', name='Test', phone='777123456',
+                       password=secrets.token_urlsafe(24), role='Správce')
+        token, _ = app.auth.register(account, bootstrap=True, start_session=True)
+        context = self.browser.new_context(viewport={'width': 360, 'height': 780}, is_mobile=True, has_touch=True)
+        self.addCleanup(context.close)
+        context.add_cookies([dict(name='ambroz_sid', value=token, url=app.origin)])
+        p = self.page = context.new_page()
+        p.set_default_timeout(5000)
+        self.cards = p.locator('.tm-staff .card:not(.empty)')
+        self.persist(lambda: p.goto(app.origin + '/vedeni#zamestnanci'))
+        expect(self.cards).to_have_count(len(STAFF))
+        for name, role in STAFF:
+            expect(self.cards.filter(has_text=name)).to_contain_text(role)
+        self.assertNotIn(account['phone'], p.content())
+        self.assertNotIn(account['email'], p.content())
+
+    def persist(self, action):
+        with self.page.expect_response('**/api/persist') as saved:
+            action()
+        self.assertEqual(saved.value.status, 200)
+        self.assertTrue(saved.value.json()['ok'])
+
+    def submit(self):
+        self.persist(self.page.locator('#modalForm [type=submit]').click)
+
+    def test_create_edit_deactivate_and_restore(self):
+        p = self.page
+        p.get_by_role('button', name='Přidat zaměstnance').click()
+        # Two employees can have the same name and different jobs.
+        p.fill('#modalForm [name=name]', STAFF[0][0])
+        p.fill('#modalForm [name=role]', 'Asistence')
+        self.submit()
+        expect(self.cards.filter(has_text=STAFF[0][0])).to_have_count(2)
+        added = self.cards.filter(has_text=re.compile('Asistence|Administrativa'))
+        expect(added).to_contain_text('Asistence')
+        added.get_by_role('button', name='Upravit').click()
+        p.fill('#modalForm [name=role]', 'Administrativa')
+        self.submit()
+        added.get_by_role('button', name='Deaktivovat').click()
+        self.submit()
+        self.persist(p.reload)
+        expect(added).to_have_count(0)
+        p.get_by_role('button', name=re.compile('Neaktivní')).click()
+        expect(added).to_contain_text('Administrativa')
+        added.get_by_role('button', name='Obnovit').click()
+        self.submit()
+        self.persist(p.reload)
+        expect(self.cards).to_have_count(3)
+        expect(added).to_contain_text('Administrativa')
+        expect(self.cards.filter(has_text=STAFF[0][1])).to_contain_text(STAFF[0][0])
+
+    def test_deletion_is_confirmed_and_import_does_not_repeat(self):
+        p = self.page
+        original = self.cards.filter(has_text=STAFF[0][0])
+        p.evaluate("""() => {
+            for (const {id} of db.team.staff) {
+                db.team.entries.push({id:'entry-'+id,person:id,date:'2025-03-11',start:'08:00',
+                    end:'16:00',pause:0,lunch:60,paidLunch:true,paused:''})
+                db.team.leave.push({id:'leave-'+id,person:id,start:'2025-03-12',end:'2025-03-12',status:'approved'})
+            }
+            db.tasks[0].person=db.team.staff[0].id
+            db.team.approvedDates['2025-03']=true
+        }""")
+        original.get_by_role('button', name='Smazat').click()
+        expect(p.locator('#modalTitle')).to_have_text('Schválená docházka')
+        expect(p.locator('#dialog [type=submit]')).to_have_count(0)
+        p.locator('#dialog').get_by_role('button', name='Zavřít').click()
+        p.evaluate("delete db.team.approvedDates['2025-03']")
+        original.get_by_role('button', name='Smazat').click()
+        p.locator('#dialog').get_by_role('button', name='Zpět').click()
+        expect(original).to_be_visible()
+        original.get_by_role('button', name='Smazat').click()
+        expect(p.locator('#modalForm')).to_contain_text('docházky (1)')
+        self.submit()
+        self.persist(p.reload)
+        expect(self.cards).to_have_count(1)
+        expect(self.cards).to_contain_text(STAFF[1][0])
+        self.assertEqual(p.evaluate('db.team.staff.map(s => s.name)'), [STAFF[1][0]])
+        remaining = p.evaluate('db.team.staff[0].id')
+        self.assertEqual(p.evaluate('db.team.entries.map(e => e.person)'), [remaining])
+        self.assertEqual(p.evaluate('db.team.leave.map(l => l.person)'), [remaining])
+        self.assertEqual(p.evaluate('db.tasks[0].person'), '')
+
+    def test_current_roster_is_independent_of_future_chair_plan(self):
+        p = self.page
+        self.persist(p.locator('.mode button').filter(has_text='6 křesel').click)
+        expect(self.cards).to_have_count(2)
+        p.click('#menu')
+        p.locator('#rail').get_by_role('button', name='Měsíční výkazy').click()
+        expect(p.locator('.personMenu .card')).to_have_count(2)
+        expect(p.locator('.personMenu')).to_contain_text(STAFF[1][0])
+        self.persist(p.reload)
+        self.assertEqual(p.evaluate('db.mode'), 6)
+        expect(self.cards).to_have_count(2)

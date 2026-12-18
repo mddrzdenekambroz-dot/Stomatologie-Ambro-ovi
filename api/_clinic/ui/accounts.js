@@ -35,12 +35,12 @@ const accounts=(()=>{
   return lines.filter(Boolean).join(' · ')||'Pouze obědy'
  }
  function row(u){
-  const summary=u.admin?'Správce · plný přístup':u.status==='active'?accessText(u.permissions):'Bez přístupu'
+  const summary=u.admin?(u.owner?'Hlavní správce':'Druhý správce')+' · plný přístup':u.status==='active'?accessText(u.permissions):'Bez přístupu'
   const title={pending:'Posoudit',active:'Oprávnění',disabled:'Obnovit účet'}[u.status]
   return `<div class="line${u.admin?' admin':''}" data-user="${u.id}">
    ${person(u)}
-   <div class="ac-info"><div>${esc(u.email)}</div><p>${summary}</p></div>
-   <div>${badge(u)}</div><div class="actions">${u.admin?'':`<button class="${u.status==='pending'?'primary':''}" data-rights="${u.id}">${title}</button>`}</div>
+   <div class="ac-info"><div>${esc(u.email)}</div><div>${esc(u.phone||'Telefon neuveden')}</div><p>${summary}</p></div>
+   <div>${badge(u)}</div><div class="actions">${u.admin?(user.owner&&!u.owner?`<button data-revoke="${u.id}">Odebrat správu</button>`:''):`<button class="${u.status==='pending'?'primary':''}" data-rights="${u.id}">${title}</button>`}</div>
    </div>`
  }
  async function open(site,head){
@@ -67,7 +67,7 @@ const accounts=(()=>{
          return `<button type="button" data-status="${k}" aria-pressed="${k==='all'}">${label} <span class="${k==='pending'&&count?'amber':''}">${count}</span></button>`
        }).join('')}
       </div>
-      <label class="ac-search">${ic('search')}<input type="search" id="accountSearch" aria-label="Hledat účet" placeholder="Jméno, e-mail nebo pozice"></label>
+      <label class="ac-search">${ic('search')}<input type="search" id="accountSearch" aria-label="Hledat účet" placeholder="Jméno, kontakt nebo pozice"></label>
      </div>
      <div id="list"></div>
      <div id="emptyUsers" class="empty" hidden role="status">Tomuto výběru neodpovídá žádný účet.</div>
@@ -77,7 +77,9 @@ const accounts=(()=>{
   let filter='all'
   const draw=()=>{
    const q=normal($('accountSearch').value.trim())
-   const found=users.filter(u=>(filter==='all'||u.status===filter)&&normal([u.name,u.username,u.role,u.email].join(' ')).includes(q))
+   const phone=q.replace(/[\s()-]/g,'').replace(/^00/,'+')
+   const found=users.filter(u=>(filter==='all'||u.status===filter)&&(
+    normal([u.name,u.username,u.role,u.email].join(' ')).includes(q)||(phone&&u.phone?.includes(phone))))
    $('list').innerHTML=found.map(row).join('')
    $('emptyUsers').hidden=!!found.length
    for(const btn of site.querySelectorAll('[data-status]'))btn.setAttribute('aria-pressed',String(btn.dataset.status===filter))
@@ -85,6 +87,8 @@ const accounts=(()=>{
   for(const btn of site.querySelectorAll('[data-status]'))btn.onclick=()=>{filter=btn.dataset.status;draw()}
   $('accountSearch').oninput=draw
   $('list').onclick=e=>{
+   const revoke=e.target.closest('[data-revoke]')
+   if(revoke)return coadmin(users.find(u=>u.id===Number(revoke.dataset.revoke)),false)
    const b=e.target.closest('[data-rights]')
    if(b)rights(Number(b.dataset.rights))
   }
@@ -113,7 +117,7 @@ const accounts=(()=>{
      `<div class="note">${state.transfer?'Tento soukromý náhled je dostupný jen vám.':'Tato instalace je dostupná jen na tomto počítači.'} Po spuštění portálu na sdíleném serveru s HTTPS zde najdete odkaz pro zaměstnance.</div>`}
     <ol class="ac-steps">
      <li>Zaměstnanec vyplní registraci a zvolí <b>Požádat o registraci</b>.</li>
-     <li>U nové žádosti klikněte na <b>Posoudit</b>. Ověřte osobně jméno, pracovní pozici a e-mail.</li>
+     <li>U nové žádosti klikněte na <b>Posoudit</b>. Ověřte osobně jméno, pracovní pozici, e-mail a telefon.</li>
      <li>Nastavte oprávnění a zvolte <b>Schválit účet</b>. Dejte zaměstnanci vědět, že se může přihlásit.</li>
     </ol></div>`)
   if(link)$('copyRegistration').onclick=async ()=>{
@@ -124,7 +128,7 @@ const accounts=(()=>{
  }
 
  function historyItem(item){
-  const desc={opened:'Registrace otevřeny',closed:'Registrace pozastaveny',active:'Účet je aktivní',disabled:'Přístup odebrán',pending:'Čeká na schválení'}[item.status]
+  const desc={grant_admin:'Přidělen plný přístup druhého správce',revoke_admin:'Odebrána správa a pozastaven účet',opened:'Registrace otevřeny',closed:'Registrace pozastaveny',active:'Účet je aktivní',disabled:'Přístup odebrán',pending:'Čeká na schválení'}[item.status]
   const perms=item.permissions
   const lines=item.status==='active'?['Vlastní obědy',...allowed(perms),...Object.entries(modules)
    .filter(([k])=>perms.includes(k))
@@ -142,6 +146,25 @@ const accounts=(()=>{
   }catch(e){flash(e.message)}
  }
 
+ function coadmin(u,grant){
+  if(!user?.owner||!u||u.owner)return
+  const title=grant?'Schválit jako druhého správce':'Odebrat správu a pozastavit účet'
+  modal(title,`<form class="stack" id="act" method="post">
+    ${person(u)}
+    <p>${esc(u.email)} · ${esc(u.phone||'Telefon neuveden')}</p>
+    <p class="note">${grant?'Tento účet získá plný přístup ke společným datům kliniky, ekonomice, přehledům i správě zaměstnanců a jejich účtů. Přihlašovací údaje a osobní výkazy zůstanou oddělené.':'Uživatel se ihned odhlásí na všech zařízeních a ztratí přístup. Sdílená data kliniky zůstanou zachována.'}</p>
+    <label class="row"><input type="checkbox" required name="verified"> ${grant?'Osobně jsem ověřil(a) totožnost majitele účtu a souhlasím s plným přístupem.':'Potvrzuji pozastavení tohoto účtu.'}</label>
+    ${pwd('password','Vaše heslo hlavního správce',true)}${user.mfa?otpField():''}
+    <div id="err" role="alert" class="error"></div>
+    <button class="${grant?'primary':'danger'}" type="submit">${title}</button></form>`)
+  processForm(async d=>{
+   await call('users',{action:'coadmin',grant,id:u.id,username:u.username,previous:u.status,password:d.password,otp:d.otp})
+   $('dlg').close()
+   if(page==='ucty')await render()
+   flash(grant?'Druhý správce má plný přístup.':'Správa odebrána a účet pozastaven.')
+  })
+ }
+
  function edit(id){
   const u=users.find(a=>a.id===id)
   if(!user?.admin||!u||u.admin)return
@@ -151,8 +174,8 @@ const accounts=(()=>{
   modal(pending?'Posoudit registraci':disabled?'Obnovit účet':'Oprávnění zaměstnance',`
    <form id="act" class="ac-rights stack" method="post">
     <div class="ac-id"><div class="between">${person(u)} ${badge(u)}</div>
-     <p class="small">${esc(u.email)}</p>
-     ${pending?'<p class="small">Před schválením ověřte osobně jméno, e-mail a pracovní pozici.</p>':''}</div>
+     <p class="small">${esc(u.email)} · ${esc(u.phone||'Telefon neuveden')}</p>
+     ${pending?'<p class="small">Před schválením ověřte osobně jméno, pracovní pozici, e-mail a telefon.</p>':''}</div>
     <div class="ac-own">
       <label>${check('attendance','Moje docházka')}<span>Moje docházka<small>Vyplnit a vytisknout vlastní výkaz.</small></span></label>
       <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Odeslat výkaz účetní s kopií majiteli.</small></span></label>
@@ -170,7 +193,8 @@ const accounts=(()=>{
          </div>`
      }).join('')}
     </div>
-    <p class="small">Správa zahrnuje i zobrazení přehledu. Bez vybraných práv má zaměstnanec přístup jen ke svým obědům. Účty a ekonomiku spravujete pouze vy.</p>
+    <p class="small">Správa zahrnuje i zobrazení přehledu. Účty a ekonomiku spravují pouze správci.</p>
+    ${user.owner&&!disabled&&!users.some(x=>x.admin&&!x.owner)?'<button type="button" id="coadmin">Schválit jako druhého správce</button>':''}
     <div class="ac-bottom">
      <div id="err" role="alert" class="error"></div>
      <div class="between" id="acActions">
@@ -185,6 +209,7 @@ const accounts=(()=>{
     </div>
    </form>`)
   const form=$('act'),field=k=>form.elements.namedItem(k)
+  if($('coadmin'))$('coadmin').onclick=()=>coadmin(u,true)
   const sync=()=>{
    field('submit').disabled=!field('attendance').checked
    if(field('submit').disabled)field('submit').checked=false

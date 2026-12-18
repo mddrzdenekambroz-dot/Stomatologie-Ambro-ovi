@@ -15,15 +15,15 @@ from shared_shifts import holidays, today
 # The manager's crew.js uses these same positions and placeholders. Account
 # names, roles and personal attendance are deliberately separate from this plan.
 ROSTER = {
-    'S1': ('Zubní lékař', 'Adam Veselý', 'Stomatologie · S1'),
+    'S1': ('Zubní lékař', 'Zubní lékař S1', 'Stomatologie · S1'),
     'S2': ('Zubní lékař', 'Druhý zubní lékař', 'Stomatologie · S2'),
-    'O': ('Ortodontistka', 'Klára Malá', 'Ortodoncie · O1 a O2'),
-    'H1': ('Dentální hygienistka', 'Lucie Procházková', 'Hygiena · H1'),
+    'O': ('Ortodontistka', 'Ortodontistka O', 'Ortodoncie · O1 a O2'),
+    'H1': ('Dentální hygienistka', 'Dentální hygienistka H1', 'Hygiena · H1'),
     'H2': ('Dentální hygienistka', 'Druhá hygienistka', 'Hygiena · H2'),
-    'A': ('Zubní instrumentářka', 'Petra Černá', 'Asistence A'),
+    'A': ('Zubní instrumentářka', 'Asistence A', 'Asistence A'),
     'B': ('Sestra / instrumentářka', 'Třetí asistentka', 'Asistence B'),
-    'C': ('Zdravotní sestra', 'Jana Nová', 'Asistence C'),
-    'R1': ('Recepční', 'Eva Hájková', 'Ranní recepce'),
+    'C': ('Zdravotní sestra', 'Asistence C', 'Asistence C'),
+    'R1': ('Recepční', 'Recepce R1', 'Ranní recepce'),
     'R2': ('Recepční', 'Druhá recepční', 'Odpolední recepce'),
     'DPP': ('Administrativa, úklid a údržba', 'Jedna osoba na DPP', 'Pouze DPP'),
 }
@@ -32,14 +32,15 @@ PRIVATE = re.compile(r'pacient|telefon|mobil|rodne cislo|diagno|nemoc|neschop|le
                      r'mzd|plat\b|odmen|salary|rozpoc|naklad|\bczk\b|\bkc\b|\bwww\.')
 
 
-def _label(raw):
+def _label(raw, role=False):
     """Keep only shareable names and titles, including Czech and compound names."""
     if not isinstance(raw, str) or not raw.isprintable():
         return ''
     text = ' '.join(unicodedata.normalize('NFKC', raw).split())
-    if not text or len(text) > 64 or not text[0].isalpha():
+    if not text or len(text) > (100 if role else 64) or not text[0].isalpha():
         return ''
-    if any(not c.isalpha() and c not in " .’-ʻ'–" for c in text):
+    allowed = " .’-ʻ'–" + (",/·" if role else "")
+    if any(not c.isalpha() and c not in allowed for c in text):
         return ''
     plain = ''.join(c for c in unicodedata.normalize('NFD', text) if not unicodedata.combining(c))
     return '' if PRIVATE.search(plain.casefold()) else text
@@ -56,8 +57,15 @@ def _roster(db):
             custom = names.get(key)
             name = (_label(custom) or 'Člen týmu') if custom else default
             people.append(dict(id=key, name=name, role=role, where=where,
-                               named=bool(custom) or key in CURRENT))
-    return dict(six=six, items=people)
+                               named=bool(custom)))
+    # Only team readers see current public labels. Never include contact or account data.
+    current = []
+    for row in _records(db.get('team', {}), 'staff'):
+        if not row.get('archived'):
+            name = _label(row.get('name'))
+            role = _label(row.get('role'), role=True)
+            current.append(dict(name=name or 'Člen týmu', role=role or 'Člen týmu'))
+    return dict(six=six, items=people, current=current)
 
 
 def _rename(db, action):

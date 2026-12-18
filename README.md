@@ -8,13 +8,23 @@ Použijte samostatné soukromé úložiště Vercel Blob v EU a aktivujte citliv
 
 Prázdnou instalaci lze založit jen při explicitním nastavení `PORTAL_ALLOW_SETUP=1`. Po aktivaci tuto hodnotu odstraňte a znovu nasaďte. Bez ní chybějící stav neotevře registraci nového správce.
 
-Po aktivaci otevřete Vedení kliniky a zkontrolujte modelová data. Zaměstnanci se hlásí na `/registrace`. Ve správě účtů lze zastavit nové registrace a upravit nebo pozastavit jednotlivé přístupy.
+Po aktivaci otevřete Vedení kliniky a zkontrolujte evidenci zaměstnanců a modelová data ostatních oddílů. Zaměstnanci se hlásí na `/registrace`. Ve správě účtů lze zastavit nové registrace a upravit nebo pozastavit jednotlivé přístupy.
 
 ## Zabezpečení a pošta
 
 Každý účet může v nabídce Zabezpečení nastavit druhý faktor TOTP a získat jednorázové záložní kódy. Další přihlášení lze ukončit. Pro nasazení s TOTP používejte pouze verze podporující druhý faktor.
 
 Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pouze v prostředí Vercelu citlivé proměnné `ATTENDANCE_FROM` (účet Gmail), `ATTENDANCE_TO` (účetní), `ATTENDANCE_CC` (kopie) a `GMAIL_APP_PASSWORD` (16 znaků, heslo aplikace Google). Znovu nasaďte a otevřete Odeslané výkazy → Ověřit SMTP. Kontrola neodesílá zprávu. Záznam o odeslání se uloží před předáním obsahu. Nejasný výsledek zkontrolujte ve složce Odeslané. Samostatné soubory HTML jsou ukázkové a nepřipojují se k SMTP.
+
+## Zaměstnanci a přístup do portálu
+
+V části **Vedení kliniky → Zaměstnanci** (`/vedeni#zamestnanci`) je jeden seznam pro oba režimy počtu křesel. Správce může přidat nebo upravit kartu, přesunout ji mezi neaktivní, obnovit nebo trvale smazat. U jmenovců se zobrazuje i pozice. Deaktivace zachová historii. Potvrzené smazání odstraní i docházku a žádosti o dovolenou na dané kartě, úkoly zůstanou bez přiřazení. Schválený měsíc je nejprve nutné znovu otevřít. Samostatný plán obsazení 2028 se spravuje odděleně. Uživatelé s právem Tým vidí jména a pozice aktivních zaměstnanců bez telefonů a e-mailů.
+
+**Přihlašovací účet je samostatný.** Při odchodu zaměstnance pozastavte také jeho přístup v **Účty a oprávnění** (`/#ucty`). Smazání karty neodebírá účet ani osobní měsíční výkazy. Nový účet vyžaduje e-mail a telefon, starší účet bez telefonu se dál přihlásí. Kontakty pro kontrolu nové registrace vidí správci.
+
+První správce může po osobním ověření druhého vlastníka v části **Účty a oprávnění → Posoudit → Schválit jako druhého správce** potvrdit plný přístup heslem a případným druhým faktorem. U aktivního účtu je stejné tlačítko v nabídce **Oprávnění**. Oba správci sdílejí data vedení. Původní správce může druhému přístup odebrat a účet tím pozastavit. Registrační jméno ani název pracovní pozice samy žádné oprávnění neudělují.
+
+Při nasazení server rozpozná původních šest vzorových karet podle identifikátoru, jména a profese. Oddělí jejich docházku a dovolené a uvolní přiřazené úkoly. Při prvním uložení zachová vyřazené podklady v neveřejném záznamu `pilot-team-backup` uvnitř šifrovaného úložiště. Nové ani přejmenované karty nepřepisuje. Volitelná serverová proměnná `CLINIC_STAFF_IMPORT` přijímá JSON pole dvojic jméno a pozice pro jednorázové doplnění seznamu. Patří jen do chráněného nastavení cílového prostředí. Po prvním úspěšném uložení se import neopakuje ani při smazání karty. Po ověření uloženého importu lze proměnnou odstranit. Skutečná jména, kontakty ani exporty nepatří do repozitáře.
 
 ## Úkolníček a Týmový chat
 

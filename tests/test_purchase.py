@@ -44,7 +44,7 @@ class PurchaseTest(unittest.TestCase):
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        acct = dict(username='spravce', email='test@example.test', name='Test',
+        acct = dict(username='spravce', email='test@example.test', name='Test', phone='777123456',
                     password=secrets.token_urlsafe(24), role='Správce')
         self.admin, me = server.auth.register(acct, bootstrap=True, start_session=True)
         acct.update(username='employee', role='Sklad')

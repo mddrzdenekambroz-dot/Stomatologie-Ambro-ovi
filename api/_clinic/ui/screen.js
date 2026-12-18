@@ -65,7 +65,8 @@ function bindEntry(form,reg){
  const inputs=[...form.querySelectorAll('input')]
  const hints={
   code:'Doplňte jednorázový kód správce.',name:'Doplňte jméno a příjmení.',role:'Vyplňte nebo vyberte pracovní pozici.',
-  username:'Vyplňte uživatelské jméno.',email:'Doplňte svou e-mailovou adresu.',password:'Zadejte heslo.',repeat:'Napište heslo ještě jednou.'
+  username:'Vyplňte uživatelské jméno.',email:'Doplňte svou e-mailovou adresu.',phone:'Doplňte své telefonní číslo.',
+  password:'Zadejte heslo.',repeat:'Napište heslo ještě jednou.'
  }
  const length=s=>Array.from(s).length
  const invisible=s=>/[\p{C}\p{Z}]/u.test(s.replaceAll(' ',''))
@@ -76,6 +77,12 @@ function bindEntry(form,reg){
    case 'name':case 'role':if(/[<>]/.test(s))return 'Vynechte znaky < a >.';break
    case 'email':if(el(k).validity.typeMismatch||!/^.+@.+\.[a-z]{2,}$/i.test(s)||s.includes('..')||s.startsWith('.')||s.includes('.@'))
     return 'Zkontrolujte adresu, například jana@firma.cz.';break
+   case 'phone':{
+    const number=s.replace(/[\s()-]/g,'')
+    if(!/^(?:[1-9]\d{8}|(?:\+|00)[1-9]\d{7,14})$/.test(number))
+     return 'Zadejte devět číslic nebo celé číslo s mezinárodní předvolbou.'
+    break
+   }
    case 'username':
     if(s.includes('@')){
      if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s))return 'Zadejte celý e-mail nebo přezdívku bez zavináče.'
@@ -160,7 +167,7 @@ function enter(mode='login',notice='',newTab=false){
  if(state.ready&&['/','/registrace'].includes(location.pathname)&&!location.hash)history.replaceState(null,'',reg?'/registrace':'/')
  const title=bootstrap?'Založení účtu správce':reg?'Registrace zaměstnance':'Přihlášení'
  const help=bootstrap?'První účet bude spravovat přístup zaměstnanců. Údaje zadává pouze majitel kliniky.':reg?'Přístup získáte po schválení správcem kliniky. Všechna pole jsou povinná.':'Přihlaste se svým uživatelským jménem a heslem.'
- const un=`<div class="userField"><label>Uživatelské jméno<input name="username" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="254" ${reg?'placeholder="např. jana.nováková"':''}></label>${reg?'<button class="plain" id="copyEmail" type="button">Použít e-mail</button>':''}</div>`
+ const un=`<div class="userField full"><label>Uživatelské jméno<input name="username" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="254" ${reg?'placeholder="např. jana.nováková"':''}></label>${reg?'<button class="plain" id="copyEmail" type="button">Použít e-mail</button>':''}</div>`
  $('root').innerHTML=`<div id="entry"><div class="auth"><div class="identity"><div><div class="num">Ambrož 360°</div><strong>Portál kliniky</strong><p>Docházka, tým a provoz<br>na jednom místě.</p></div>
  <svg class="mark" viewBox="0 0 320 350" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-width="2.8" stroke="url(#metal)"><defs><linearGradient id="metal" x1="0%" x2="95%" y1="0%" y2="100%"><stop stop-color="#f8d9a1"/><stop offset="60%" stop-color="#9f7d48"/><stop offset="100%" stop-color="#b4976344"/></linearGradient></defs>
  <path d="M47 120L107 39 212 135 125 312Z M182 107L254 47 308 134 239 302 184 194 M254 47L212 135 M152 258C178 253 191 284 211 248"/></svg>
@@ -170,7 +177,8 @@ function enter(mode='login',notice='',newTab=false){
  ${bootstrap&&state.codeNeeded?'<label class="full">Jednorázový kód ze serveru<input required name="code" autocomplete="off" placeholder="Kód z okna serveru na počítači kliniky" autocapitalize="characters" spellcheck="false"></label>':''}
  <label>Jméno a příjmení<input name="name" required autocomplete="name" maxlength="80" placeholder="Včetně případného titulu"></label>
  <label>Pracovní pozice<input name="role" required list="roles" autocomplete="organization-title" maxlength="60" placeholder="Vyberte nebo napište"><datalist id="roles">${['Zubní lékař','Zubní lékařka','Ortodontistka','Dentální hygienistka','Zdravotní sestra','Zubní instrumentářka','Recepční','Administrativa','Úklid','Údržba'].map(n=>'<option>'+n+'</option>').join('')}</datalist></label>
- <label>E-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="např. jana@firma.cz"></label>${un}
+ <label>E-mail<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="např. jana@firma.cz"></label>
+ <label>Telefon<input type="tel" name="phone" autocomplete="tel" required maxlength="32" placeholder="např. +420 777 123 456"></label>${un}
  ${pwd('password','Heslo')+pwd('repeat','Heslo znovu')}</div>
  <div class="pwdProgress" aria-live="polite"><span id="pwdLength"></span><span id="pwdSame"></span></div>`:un+pwd('password','Heslo',true)}
  <div class="error" id="err" role="alert"></div>
@@ -202,7 +210,7 @@ function enter(mode='login',notice='',newTab=false){
   const initial=submit.innerHTML
   submit.textContent=bootstrap?'Zakládám účet správce…':reg?'Odesílám žádost…':'Přihlašuji…'
   delete data.repeat
-  for(const k of ['name','role','username','email','code'])if(data[k])data[k]=data[k].trim().replace(/\s+/g,' ')
+  for(const k of ['name','role','username','email','phone','code'])if(data[k])data[k]=data[k].trim().replace(/\s+/g,' ')
   const signin=(text,link=false)=>{
    state.ready=true
    enter('login',text,link)
@@ -240,7 +248,7 @@ function enter(mode='login',notice='',newTab=false){
    if(!fresh.user||fresh.user.id!==result.user?.id){
     return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
    }
-   if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog'].includes(location.hash))location.reload()
+   if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
    else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
    else location.replace('/')
   }finally{if(submit.isConnected)submit.innerHTML=initial}
@@ -479,6 +487,7 @@ async function render(){
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
    if(can('diar'))cards.push(tile('#diar',...modules.diar))
    if(can('ceniky'))cards.push(tile('#ceniky',...modules.ceniky))
+   if(user.admin)cards.push(tile('/vedeni#zamestnanci','Zaměstnanci','Evidence aktivních a neaktivních zaměstnanců.','users'))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
    if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
    if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))

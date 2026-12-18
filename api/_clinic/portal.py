@@ -15,6 +15,7 @@ import posta
 import prices
 import purchase
 import catalog
+import staff
 import collaboration
 import presence
 import notices
@@ -491,16 +492,17 @@ class ClinicHandler(BaseHTTPRequestHandler):
         if not post:
             if path=='/api/users':
                 require(admin)
-                return self.reply({'users':auth.users(),'registration':auth.registration(),
-                                   'initialized':access.initialized(app.data,uid),
+                return self.reply({'users':auth.users(contacts=True),'registration':auth.registration(),
+                                   'initialized':access.initialized(app.data,auth.owner_id()),
                                    'link':app.origin+'/registrace' if app.secure and not app.preview else None})
             if path=='/api/history':
                 require(admin)
                 return self.reply({'changes':auth.history()})
             if path=='/vedeni':
                 require(admin)
-                db,revision=access.manager(app.data,uid)
+                db,revision=access.manager(app.data,auth.owner_id())
                 payload={'id':uid,'name':user['name'],'db':db,'revision':revision}
+                if db is None:payload['team']=staff.initial()
                 src=workspace_page(root,'vedeni.html')
                 return self.page(src.replace('/*CLINIC_STATE*/null',js(payload),1))
             if path=='/dochazka.html':
@@ -532,6 +534,10 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 with app.access_lock:
                     require(auth.user(token)==user)
                     if path=='/api/registration':auth.set_registration(uid,data.get('open'))
+                    elif data.get('action')=='coadmin':
+                        require(user['owner'])
+                        self.limit('reauth:'+str(uid),12)
+                        self.guarded('account:'+str(uid),lambda:auth.coadmin(uid,token,data))
                     else:auth.update(uid,data)
                 return self.reply({'ok':True})
             if path=='/api/draft':
@@ -553,7 +559,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
                     safe=Safe();safe.feed(text);safe.close()
                 if 'purchaseCart' in db:
                     purchase.validate_cart(db['purchaseCart'])
-                version=access.persist(app.data,uid,data.get('revision'),db,snapshots)
+                with app.access_lock:
+                    require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                    version=access.persist(app.data,auth.owner_id(),data.get('revision'),db,snapshots,actor=uid)
                 changes=[]
                 ops=db.get('ops')
                 if type(ops) is dict and type(ops.get('stock')) is list:
