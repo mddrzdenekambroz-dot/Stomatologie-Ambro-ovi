@@ -75,6 +75,77 @@ class StaffMigrationTest(unittest.TestCase):
             with patch.dict(os.environ, CLINIC_STAFF_IMPORT=raw), self.assertRaises(ValueError):
                 staff.initial()
 
+    def corrected_roster(self):
+        os.environ['CLINIC_STAFF_IMPORT'] = json.dumps([
+            ['První Osoba', 'Asistence a recepce', ['Asistence', 'Recepce']],
+            ['Druhá Osoba', 'Recepce']])
+
+    def test_corrected_first_import_does_not_restore_edits_or_deletions(self):
+        self.corrected_roster()
+        model = dict(team=staff.initial(), tasks=[])
+        roster = model['team']['staff']
+        self.assertCountEqual([(s['name'], s['role']) for s in roster],
+                              [('První Osoba', 'Asistence a recepce'), ('Druhá Osoba', 'Recepce')])
+        revision = access.persist(self.store, 1, 0, model, {})
+        roster[:] = [s for s in roster if s['name'] == 'První Osoba']
+        roster[0].update(role='Odlišná pozice', archived=True)
+        revision = access.persist(self.store, 1, revision, model, {})
+        self.assertEqual(access.manager(self.store, 1), (model, revision))
+        roster.clear()
+        revision = access.persist(self.store, 1, revision, model, {})
+        self.assertEqual(access.manager(self.store, 1), (model, revision))
+
+    def test_partial_or_manual_pair_is_never_guessed(self):
+        self.corrected_roster()
+        first = dict(id=secrets.token_hex(12), name='První Osoba', role='Asistence', archived=False)
+        manual = dict(first, id='manual', role='Recepce')
+        for rows in ([first], [first, manual], [first, dict(manual, id=first['id'])]):
+            with self.subTest(count=len(rows), last=rows[-1]['id']):
+                model = dict(team=dict(staff=[dict(s) for s in rows], pilotRemoved=True, staffImported=True))
+                self.assertFalse(staff.prepare(model))
+                self.assertEqual(model['team']['staff'], rows)
+
+    def test_merge_previously_imported_pair_preserves_history_and_other_people(self):
+        def person(name, role):
+            return dict(id=secrets.token_hex(12), name=name, role=role, archived=False)
+
+        one, two = [person('První Osoba', role) for role in ('Asistence', 'Recepce')]
+        unrelated = [person('První Osoba', 'Údržba'), person('Druhá Osoba', 'Recepce')]
+        rows = [one, two, *unrelated]
+        team = dict(staff=rows, pilotRemoved=True, staffImported=True, approvedDates={'2025-03': True},
+                    entries=[dict(id=f'e{i}', person=s['id'], date=f'2025-03-0{i+1}',
+                                  start='08:00', end='16:00') for i, s in enumerate(rows)],
+                    leave=[dict(id=f'l{i}', person=s['id'], start=f'2025-04-0{i+1}',
+                                end=f'2025-04-0{i+1}', status='approved') for i, s in enumerate(rows)])
+        before = dict(team=team, tasks=[dict(id=f't{i}', person=s['id'], project=bool(i % 2))
+                                       for i, s in enumerate(rows)])
+        self.store.put(1, manager=before, **{'pilot-team-backup': {'old': True}})
+        self.corrected_roster()
+        model, rev = access.manager(self.store, 1)
+        self.assertEqual(self.store.get(1, 'manager'), before)
+        with self.assertRaises(access.Conflict):
+            access.persist(self.store, 1, rev, before, {})
+        self.assertEqual(self.store.get(1, 'manager'), before)
+        updated = model['team']
+        merged, = [s for s in updated['staff'] if s['role'] == 'Asistence a recepce']
+        self.assertIn(merged['id'], [one['id'], two['id']])
+        self.assertCountEqual(updated['staff'], [merged, *unrelated])
+        self.assertEqual(updated['approvedDates'], team['approvedDates'])
+        for original, result in [(team['entries'], updated['entries']),
+                                 (team['leave'], updated['leave']), (before['tasks'], model['tasks'])]:
+            self.assertCountEqual(result, [dict(r, person=merged['id']) for r in original[:2]] + original[2:])
+        revision = access.persist(self.store, 1, rev, model, {})
+        self.assertGreater(revision, rev)
+        self.assertEqual(access.manager(self.store, 1), (model, revision))
+        self.assertEqual(self.store.get(1, 'pilot-team-backup'), {'old': True})
+        backup = self.store.get(1, 'staff-merge-backup')
+        self.assertCountEqual(backup['staff'], [one, two])
+        self.assertNotIn('backup', str(model))
+        merged['role'] = 'Změněná pozice'
+        revision = access.persist(self.store, 1, revision, model, {})
+        self.assertEqual(access.manager(self.store, 1), (model, revision))
+        self.assertEqual(self.store.get(1, 'staff-merge-backup'), backup)
+
 
 class SecondAdministratorTest(unittest.TestCase):
     def setUp(self):

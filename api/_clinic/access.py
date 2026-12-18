@@ -54,9 +54,13 @@ def initialized(store,owner):
 
 
 def _prepare(db, owner, current):
-    flags = ('pilotRemoved', 'staffImported')
+    flags = ('pilotRemoved', 'staffImported', 'staffMergedV1')
     before = [current.get('team', {}).get(key) for key in flags]
     backup = staff.prepare(current)
+    merge = backup.pop('merge', None)
+    if merge:
+        db.execute("INSERT OR IGNORE INTO state(owner,kind,value) VALUES(?, 'staff-merge-backup', ?)",
+                   (owner, json.dumps(merge, ensure_ascii=True, separators=(',', ':'))))
     if backup:
         # Never include the recovery record in the browser payload or ordinary views.
         db.execute("INSERT OR IGNORE INTO state(owner,kind,value) VALUES(?, 'pilot-team-backup', ?)",
@@ -72,7 +76,8 @@ def persist(store,owner,revision,payload,views,*,actor=None):
         team = payload.get('team') or {}
         migrated = current is not None and _prepare(db, owner, current)
         expected = current['team'] if current is not None else staff.initial()
-        if not team.get('pilotRemoved') or (expected.get('staffImported') and not team.get('staffImported')):
+        if (not team.get('pilotRemoved') or any(expected.get(flag) and not team.get(flag)
+                                                for flag in ('staffImported', 'staffMergedV1'))):
             raise Conflict('Seznam zaměstnanců se změnil. Obnovte stránku.')
         shared_ops.prepare_stock(current,payload,actor if actor is not None else owner)
         if migrated or current!=payload:
