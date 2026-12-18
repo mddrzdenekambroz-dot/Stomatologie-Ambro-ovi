@@ -9,6 +9,7 @@ import time
 
 from collaboration import check, visible
 from push_mobile import MobilePush
+import reminders
 
 DEFAULTS = dict(inAppChat=True, inAppTask=True, pushChat=False, pushTask=False)
 DEVICES = 6
@@ -78,11 +79,13 @@ def read(db, user, devices=False):
 
 def feed(app, user):
     with closing(sqlite3.connect(app.data.path,timeout=2)) as db:
-        return read(db,user)
+        return dict(read(db,user),due=reminders.due(app,user,db))
 
 
 def payload(kind, target=None):
     text = {'chat':'Máte novou zprávu v chatu.', 'task':'Máte nový úkol v úkolníčku.',
+            'attendance':'Nezapomeňte vyplnit dnešní docházku.',
+            'lunch':'Nezapomeňte si vybrat obědy.',
             'test':'Zkušební upozornění z portálu kliniky.'}
     return dict(title='Stomatologie Ambrožovi',body=text[kind],
                 tag='team-'+kind+('-'+str(target) if target else ''))
@@ -132,7 +135,7 @@ def handle(app, user, fields, post):
     uid = user['id']
     check(type(fields.get('user')) is int and fields['user']==uid,'Přihlášený účet se změnil.',403)
     action = fields.get('action') if post else None
-    params = {'settings':{'prefs'},'subscribe':{'subscription'},'unsubscribe':{'device'},
+    params = {'settings':{'prefs'},'subscribe':{'subscription'},'subscribeReminders':{'subscription'},'unsubscribe':{'device'},
               'disconnectAll':set(),'test':{'device'},'prepare':set()}
     if post:
         check(type(action) is str and action in params and set(fields)=={'user','action'}|params[action])
@@ -141,8 +144,9 @@ def handle(app, user, fields, post):
     if action=='prepare' and getattr(app,'notice_setup',False):
         configure(app,app.data.path.parent,True)
     enabled = bool(app.notice_push and app.notice_box and app.notice_push.public_key)
-    if action in ('subscribe','test'):
+    if action in ('subscribe','subscribeReminders','test'):
         check(enabled,'Mobilní upozornění nejsou dostupná.',503)
+    if action=='subscribe':
         check(visible(user,'chat') or visible(user,'assignments'),'Týmové funkce nejsou povoleny.',403)
     trial = None
     with closing(sqlite3.connect(app.data.path,timeout=5)) as db,db:
@@ -157,14 +161,14 @@ def handle(app, user, fields, post):
             for k in ('chat','task'):
                 if not prefs['inApp'+k.title()]:
                     db.execute('DELETE FROM notice_event WHERE person=? AND kind=?',(uid,k))
-        elif action=='subscribe':
+        elif action in ('subscribe','subscribeReminders'):
             sub = app.notice_push.validate(fields['subscription'])
             device = hashlib.sha256(sub['endpoint'].encode()).hexdigest()
             phones = read(db,user,True)['devices']
             check(device in phones or len(phones)<DEVICES,'Odpojte nejprve nepoužívaná zařízení.')
             blob = app.notice_box.encrypt(json.dumps(sub).encode())
             db.execute('REPLACE INTO notice_device(device,person,data) VALUES(?,?,?)',(device,uid,blob))
-            if not phones:
+            if action=='subscribe' and not phones:
                 prefs = preferences(db,uid)
                 if not (prefs['pushChat'] or prefs['pushTask']):
                     prefs.update(pushChat=visible(user,'chat'),pushTask=visible(user,'assignments'))
@@ -181,7 +185,7 @@ def handle(app, user, fields, post):
         elif action=='disconnectAll':
             db.execute('DELETE FROM notice_device WHERE person=?',(uid,))
         result = read(db,user,True)
-        result.update(pushKey=app.notice_push.public_key if enabled else '',
+        result.update(due=reminders.due(app,user,db),pushKey=app.notice_push.public_key if enabled else '',
                       needsSetup=bool(getattr(app,'notice_setup',False)))
     if trial:
         code = send(app,trial,payload('test'))

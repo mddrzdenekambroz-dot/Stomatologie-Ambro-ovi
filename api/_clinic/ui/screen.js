@@ -249,7 +249,8 @@ function enter(mode='login',notice='',newTab=false){
     return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
    }
    if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
-   else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
+   else if(location.pathname==='/dochazka.html'&&(fresh.user.admin||fresh.user.permissions.includes('attendance')))location.reload()
+   else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
    else location.replace('/')
   }finally{if(submit.isConnected)submit.innerHTML=initial}
  })
@@ -373,6 +374,7 @@ function tile(url,title,subtitle,icon,primary=false){
 }
 function shell(){
  $('root').innerHTML=`<div class="bar"><div class="between"><a href="/" class="brand">${logo}</a><div class="row"><button id="noticeSettings" type="button" aria-label="Upozornění" title="Upozornění">${ic('bell')}<span>Upozornění</span></button><button id="accountSecurity">${ic('shield-check')}Zabezpečení</button><button id="logout">${ic('log-out')}Odhlásit se</button></div></div></div>
+ <aside id="personalReminders" hidden aria-live="polite"></aside>
  <main id="site"></main>`
  $('accountSecurity').onclick=securityMenu
  $('logout').onclick=logout
@@ -464,6 +466,7 @@ async function render(){
   site.innerHTML=head('Upozornění není dostupné','Tento účet nemá k dané části portálu přístup.')
   return
  }
+ if(page==='profil'){await employeeProfile.open(site,head);return}
  if(page==='obedy'){await meals.open();return}
  if(page==='ceniky'){
    if(can('ceniky'))priceLists(site,head)
@@ -492,6 +495,7 @@ async function render(){
    if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
    if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
    if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
+   cards.push(tile('#profil','Můj profil','Telefon, e-mail a osobní připomínky.','user-round-cog'))
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
    if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>

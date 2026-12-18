@@ -8,7 +8,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from auth import Auth,FieldError,RateLimited,FactorRequested,MODULES as SECTIONS
+from auth import Auth,FieldError,RateLimited,FactorRequested,ProfileConflict,MODULES as SECTIONS
 import access
 import economic_access
 import posta
@@ -19,6 +19,7 @@ import staff
 import collaboration
 import presence
 import notices
+import reminders
 import diary
 from lunch import Lunch
 from lunch_provider import ProviderError
@@ -48,12 +49,13 @@ def homepage(root):
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
     names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','diary','screen')
+           'notices','presence','accounts','assignments','messenger','install','diary','profile','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     style=(root/'ui'/'portal.css').read_bytes()+b'\n'+(root/'ui'/'notices.css').read_bytes()
     style+=b'\n'+(root/'ui'/'install.css').read_bytes()
     style+=b'\n'+(root/'ui'/'diary.css').read_bytes()
     style+=b'\n'+(root/'ui'/'scanner.css').read_bytes()
+    style+=b'\n'+(root/'ui'/'profile.css').read_bytes()
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     return (template.replace(b'/*PORTAL_COMPONENTS*/',scripts,1)
             .replace(b'/*PORTAL_CSS*/',style,1)
@@ -372,6 +374,30 @@ class ClinicHandler(BaseHTTPRequestHandler):
             else:
                 require(urlsplit(self.path).query=='user='+str(uid),403,'Neplatný účet.')
             return self.reply({'offered':app.data.get(uid,'mobileOffer') is True})
+        if path=='/api/profile':
+            query=urlsplit(self.path).query
+            if post:
+                require(not query and type(data.get('uid')) is int and data['uid']==uid,
+                        403,'Přihlášený účet se změnil. Obnovte stránku.')
+                self.limit('profile:'+str(uid),60)
+            else:
+                require(query=='uid='+str(uid),403,'Neplatný účet.')
+            with app.access_lock:
+                require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                fields=data if post else None
+                if post and data.get('action')=='contacts':
+                    self.limit('reauth:'+str(uid),12)
+                    changes={k:v for k,v in data.items() if k!='action'}
+                    contact=self.guarded('account:'+str(uid),lambda:auth.update_profile(uid,token,changes))
+                    user={**user,'email':contact['email']}
+                    fields=None
+                else:
+                    contact=auth.profile(uid)
+                settings=reminders.profile(app,user,fields)
+                require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            if post and data.get('action')=='dismiss':
+                return self.reply({'due':settings['due']})
+            return self.reply({**contact,**settings})
         if path=='/api/notices':
             if post:
                 self.limit('notices:'+str(uid),50)
@@ -579,7 +605,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
         raise RequestError(404,'Stránka nebyla nalezena.')
     def do_GET(self):
         try:self.dispatch(self.command=='POST')
-        except access.Conflict as ex:
+        except (access.Conflict,ProfileConflict) as ex:
             self.reply({'ok':False,'error':str(ex)},409)
         except (RequestError,posta.Problem) as ex:
             code=ex.status
@@ -600,8 +626,12 @@ class ClinicHandler(BaseHTTPRequestHandler):
 class ClinicServer(ThreadingHTTPServer):
     def serve_forever(self,poll_interval=0.5):
         threading.Thread(target=self.lunch.run,daemon=True,name='obedy').start()
+        stopped=threading.Event()
+        threading.Thread(target=reminders.run_local,args=(self,stopped),daemon=True,name='pripominky').start()
         try:super().serve_forever(poll_interval)
-        finally:self.lunch.stop()
+        finally:
+            stopped.set()
+            self.lunch.stop()
     def server_close(self):
         if hasattr(self,'lunch'):self.lunch.stop()
         super().server_close()

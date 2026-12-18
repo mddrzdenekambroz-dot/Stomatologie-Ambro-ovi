@@ -41,6 +41,10 @@ class FactorRequested(FieldError):
     pass
 
 
+class ProfileConflict(ValueError):
+    pass
+
+
 def _validate(data, key, check, *args):
     try:
         return check(data.get(key), *args)
@@ -332,7 +336,7 @@ class Auth:
                     raise RateLimited('Příliš mnoho neúspěšných pokusů. Počkejte pět minut.')
         try:
             result = operation()
-        except FactorRequested:
+        except (FactorRequested, ProfileConflict):
             raise
         except ValueError:
             with self._connection(write=True) as db:
@@ -406,6 +410,45 @@ class Auth:
                                  LEFT JOIN auth_phones t ON t.account=p.id
                                  ORDER BY p.status='pending' DESC,p.admin DESC,p.name,p.id""")
             return [dict(_public(r), phone=r['phone']) if contacts else _public(r) for r in rows]
+
+    @staticmethod
+    def _profile(db, uid):
+        row = db.execute("""SELECT a.id,a.username,a.name,a.role,a.email,COALESCE(t.phone,'') AS phone
+                            FROM auth_accounts a LEFT JOIN auth_phones t ON t.account=a.id
+                            WHERE a.id=? AND a.status='active'""", (uid,)).fetchone()
+        _require(row, 'Přihlaste se prosím znovu.')
+        return dict(row)
+
+    def profile(self, uid):
+        """Only the account ID resolved from the current session may be supplied."""
+        with self._connection() as db:
+            return self._profile(db, _id(uid))
+
+    def update_profile(self, uid, token, data):
+        """Update only contact details, leaving the login and permissions unchanged."""
+        uid = _id(uid)
+        session = _token_digest(token)
+        required = {'uid', 'email', 'phone', 'previous', 'password'}
+        _require(session and isinstance(data, dict) and set(data) in (required, required | {'otp'}))
+        _require(type(data['uid']) is int and data['uid'] == uid,
+                 'Přihlášený účet se změnil. Obnovte stránku.')
+        email = _validate(data, 'email', _email)
+        phone = _validate(data, 'phone', _phone)
+        digest = self._reauth(uid, data['password'])
+        with self._connection(write=True) as db:
+            valid = db.execute("""SELECT 1 FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account
+                                  WHERE a.id=? AND s.token_hash=? AND s.expires>?
+                                  AND a.status='active' AND a.digest=?""",
+                               (uid, session, int(time.time()), digest)).fetchone()
+            _require(valid, 'Přihlaste se prosím znovu.')
+            current = self._profile(db, uid)
+            if data['previous'] != {k: current[k] for k in ('email', 'phone')}:
+                raise ProfileConflict('Kontaktní údaje se mezitím změnily. Obnovte profil.')
+            _consume_factor(db, uid, data.get('otp'))
+            db.execute('UPDATE auth_accounts SET email=? WHERE id=?', (email, uid))
+            db.execute("""INSERT INTO auth_phones(account,phone) VALUES(?,?)
+                          ON CONFLICT(account) DO UPDATE SET phone=excluded.phone""", (uid, phone))
+            return dict(current, email=email, phone=phone)
 
     def coadmin(self, actor_id, token, data):
         """Approve or suspend the other administrator after owner reauthentication."""

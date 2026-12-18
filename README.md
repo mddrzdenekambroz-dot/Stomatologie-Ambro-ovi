@@ -16,6 +16,16 @@ Každý účet může v nabídce Zabezpečení nastavit druhý faktor TOTP a zí
 
 Gmail SMTP používá šifrované spojení na portu 465. V produkci nastavte pouze v prostředí Vercelu citlivé proměnné `ATTENDANCE_FROM` (účet Gmail), `ATTENDANCE_TO` (účetní), `ATTENDANCE_CC` (kopie) a `GMAIL_APP_PASSWORD` (16 znaků, heslo aplikace Google). Znovu nasaďte a otevřete Odeslané výkazy → Ověřit SMTP. Kontrola neodesílá zprávu. Záznam o odeslání se uloží před předáním obsahu. Nejasný výsledek zkontrolujte ve složce Odeslané. Samostatné soubory HTML jsou ukázkové a nepřipojují se k SMTP.
 
+## Můj profil a připomínky
+
+Každý přihlášený uživatel má na hlavní stránce dlaždici **Můj profil** (`/#profil`). Kontaktní e-mail a telefon změní po zadání současného hesla a případně druhého faktoru. Přihlašovací jméno se nemění, i když původně obsahovalo e-mail. Změna se projeví v kontaktech účtu ve správě přístupů. Pracovní pozice, oprávnění a karty v evidenci zaměstnanců se tím nemění.
+
+Připomínky docházky a obědů jsou zpočátku vypnuté. Pro každou zvlášť zvolte pracovní dny a ranní nebo odpolední čas. Víkendy a české svátky se vynechávají. Po začátku vybraného intervalu se připomínka zobrazí v portálu. Tlačítko **Dnes skrýt** platí pro tuto připomínku do půlnoci. Docházka vyžaduje oprávnění k osobnímu výkazu. Portál zohledňuje dnešní uložený zápis, plánované volno a odeslání měsíčního výkazu. Na webu jídelny se objednává samostatně, proto portál nemůže podle skutečné objednávky připomínku obědů vypnout.
+
+Pro mobilní oznámení zvolte **Nastavit zařízení**, připojte osobní telefon a povolte oznámení v prohlížeči. Na iPhonu otevřete portál z ikony přidané na plochu. V profilu u dané připomínky zaškrtněte **Také do telefonu** a uložte nastavení. Oznámení jsou určena všem připojeným zařízením účtu. Před předáním telefonu jinému uživateli zařízení odpojte. Připojením přes profil se automaticky nezapínají oznámení chatu ani úkolů.
+
+Na Vercelu musí mít produkční prostředí nastavenou citlivou proměnnou `CRON_SECRET` s náhodným tajemstvím pro automatické ověření plánovaných úloh. Dvě úlohy v `vercel.json` běží v pracovní dny v 7 a 15 hodin UTC. V Praze jde o intervaly 8–9 a 16–17 hodin v zimě, 9–10 a 17–18 hodin v létě. Mobilní oznámení vyžaduje uložení nastavení před spuštěním úlohy. Server před odesláním uloží záznam do šifrovaného úložiště, aby opakované spuštění neposlalo připomínku dvakrát. Místní server kontroluje termíny po minutě za běhu aplikace.
+
 ## Zaměstnanci a přístup do portálu
 
 V části **Vedení kliniky → Zaměstnanci** (`/vedeni#zamestnanci`) je jeden seznam pro oba režimy počtu křesel. Správce může přidat nebo upravit kartu, přesunout ji mezi neaktivní, obnovit nebo trvale smazat. U jmenovců se zobrazuje i pozice. Deaktivace zachová historii. Potvrzené smazání odstraní i docházku a žádosti o dovolenou na dané kartě, úkoly zůstanou bez přiřazení. Schválený měsíc je nejprve nutné znovu otevřít. Samostatný plán obsazení 2028 se spravuje odděleně. Uživatelé s právem Tým vidí jména a pozice aktivních zaměstnanců bez telefonů a e-mailů.

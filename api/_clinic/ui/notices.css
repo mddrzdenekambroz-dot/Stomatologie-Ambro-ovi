@@ -16,6 +16,8 @@
 #ntDialog button.ntClose,#ntStack button,#ntInvite button.ntClose{width:38px;min-height:38px;flex:none;font-size:21px;padding:0}
 #ntDialog #ntStatus:not(:empty){margin:12px 0;background:#f6f3eb;padding:10px 12px;border-radius:10px;font-size:13px;color:#5a472d}
 #ntDialog #ntStatus.ntError{background:#fbf0ee;color:#863a32}
+#ntDialog #ntProfile{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-size:13px;font-weight:640;color:#735426;text-decoration:none}
+#ntDialog #ntProfile:hover{text-decoration:underline}
 #ntDialog #ntPrefs{margin:12px 0 0;display:block}
 #ntDialog .ntGrid{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));align-items:center;font-size:13px}
 #ntDialog .ntGrid strong{color:#675d50;font-size:12px;text-align:center;padding:6px 0}
@@ -39,10 +41,19 @@
 #ntStack .ntToast a:hover span{text-decoration:underline}
 #ntDialog :focus-visible,#ntInvite :focus-visible,#ntStack :focus-visible{outline:2px solid #a68554;outline-offset:1px}
 #ntStack a:focus-visible{outline-offset:-3px}
+#personalReminders:not([hidden]):not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(365px,100%),1fr));gap:10px;width:93%;max-width:1110px;margin:14px auto 0}
+#personalReminders>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;padding:6px 9px 6px 15px;border:1px solid #e4d7bf;border-inline-start:4px solid #a68554;border-radius:12px;background:#fcf8f0}
+#personalReminders a{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:640;color:#694d25;line-height:1.4;padding:6px 0}
+#personalReminders a:hover{text-decoration:underline}
+#personalReminders button{min-height:44px;padding:6px 10px;border-color:#e4d7bf;font-size:12px}
+#personalReminders p{grid-column:1/-1;color:#863a32;font-size:13px;margin:6px 0}
+#personalReminders p:empty{display:none}
 @media(max-width:480px){
  #ntDialog{padding:16px}
  #ntDialog .ntGrid{font-size:12px}
  #ntDialog .ntGrid strong{font-size:11px}
  #ntDialog .ntButtons button,#ntDialog #ntSave{width:100%}
+ #ntDialog button.ntClose{width:44px;min-height:44px}
+ #ntDialog .ntButtons button{min-height:44px}
 }
-@media print{#ntInvite,#ntDialog,#ntStack{display:none!important}}
+@media print{#ntInvite,#ntDialog,#ntStack,#personalReminders{display:none!important}}

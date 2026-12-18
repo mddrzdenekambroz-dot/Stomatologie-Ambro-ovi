@@ -10,6 +10,10 @@
       "maxDuration": 60
     }
   },
+  "crons": [
+    { "path": "/api/reminders/morning", "schedule": "0 7 * * 1-5" },
+    { "path": "/api/reminders/afternoon", "schedule": "0 15 * * 1-5" }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

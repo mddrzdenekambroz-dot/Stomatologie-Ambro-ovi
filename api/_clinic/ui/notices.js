@@ -51,8 +51,50 @@ const teamNotices=(()=>{
   while(stack.children.length>3)stack.firstElementChild.remove()
   schedule()
  }
+ function reminders(s,items){
+  const area=by('personalReminders')
+  if(!area||!Array.isArray(items))return
+  const due=items.filter(item=>['attendance','lunch'].includes(item?.kind)&&
+    typeof item.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(item.day)&&s.dismissed[item.kind]!==item.day)
+  const key=due.map(item=>item.kind+item.day).join('/')
+  if(area.dataset.due===key)return
+  area.dataset.due=key
+  area.hidden=!due.length
+  area.replaceChildren()
+  for(const {kind,day} of due){
+   const attendance=kind==='attendance'
+   const card=document.createElement('div')
+   card.dataset.kind=kind
+   const link=document.createElement('a')
+   link.href=attendance?'/dochazka.html?m='+day.slice(0,7):'/#obedy'
+   link.textContent=attendance?'Vyplnit dnešní docházku\u00a0→':'Zkontrolovat objednávku obědů\u00a0→'
+   const dismiss=document.createElement('button')
+   dismiss.type='button'
+   dismiss.textContent='Dnes skrýt'
+   dismiss.setAttribute('aria-label','Dnes skrýt připomínku '+(attendance?'docházky':'obědů'))
+   const error=document.createElement('p')
+   error.setAttribute('role','alert')
+   dismiss.onclick=async()=>{
+    if(active!==s||dismiss.disabled)return
+    dismiss.disabled=true
+    error.textContent=''
+    try{
+     const result=await call('profile',{uid:s.uid,action:'dismiss',kind,day})
+     if(active!==s)return
+     s.dismissed[kind]=day
+     reminders(s,result.due)
+    }catch(e){
+     dismiss.disabled=false
+     error.textContent=e.message
+    }
+   }
+   card.append(link,dismiss,error)
+   area.append(card)
+  }
+ }
  function receive(alerts){
   const s=active
+  if(s)reminders(s,alerts?.due)
   if(!s||!Array.isArray(alerts?.events))return
   const events=alerts.events.filter(e=>valid(e?.id)&&valid(e.target)&&(e.kind==='chat'||e.kind==='task')).sort((a,b)=>a.id-b.id)
   const stored=read(s.cursorKey)
@@ -80,13 +122,14 @@ const teamNotices=(()=>{
   active=null
   s.controller.abort()
   if(s.button)s.button.onclick=null
+  reminders(s,[])
   for(const id of ['ntStack','ntInvite','ntDialog'])by(id)?.remove()
  }
  function start(uid){
   if(!valid(uid))return
   if(active?.uid===uid)return
   stop()
-  const s=active={uid,last:null,button:by('noticeSettings'),controller:new AbortController(),
+  const s=active={uid,last:null,button:by('noticeSettings'),controller:new AbortController(),dismissed:{},
    cursorKey:'clinic-notices-seen-'+uid,inviteKey:'clinic-notices-hint-'+uid,device:'',busy:false}
   const area=document.createElement('div')
   area.id='ntStack'
@@ -106,7 +149,7 @@ const teamNotices=(()=>{
   if(active!==s||!s.button||!s.info)return
   by('ntInvite')?.remove()
   if(by('mobileOffer')||!['','#uvod'].includes(location.hash)||!matchMedia('(max-width: 760px), (pointer: coarse)').matches||
-     !s.info.pushKey||!(s.info.chat||s.info.tasks)||s.info.devices.includes(s.device)||
+     !s.info.pushKey||s.info.devices.includes(s.device)||
      read(s.inviteKey)||('Notification' in window&&Notification.permission==='denied'))return
   const bar=s.button.closest('.bar')
   if(!bar)return
@@ -146,7 +189,7 @@ const teamNotices=(()=>{
      if(active===s)await request(s).catch(()=>{})
     }
    }
-   if(!s.button||active!==s||!supported())return
+   if(active!==s||(!s.button&&!by('ntDialog'))||!supported())return
    s.device=''
    try{
     const registration=await navigator.serviceWorker.getRegistration('/')
@@ -162,16 +205,19 @@ const teamNotices=(()=>{
   line.classList.toggle('ntError',bad)
   line.textContent=msg
  }
- async function open(){
+ async function open({reminders=false}={}){
   const s=active
-  if(!s||!s.button||by('ntDialog')?.open)return
+  if(!s||by('ntDialog')?.open)return
   save(s.inviteKey,1)
   by('ntInvite')?.remove()
   const dlg=document.createElement('dialog')
   dlg.id='ntDialog'
+  dlg.toggleAttribute('data-reminders',reminders)
   dlg.setAttribute('aria-labelledby','ntHeading')
   dlg.innerHTML=`
-   <div class="ntHeader"><h2 id="ntHeading">Upozornění</h2><button class="ntClose" type="button" aria-label="Zavřít nastavení">×</button></div>
+   <div class="ntHeader"><h2 id="ntHeading">${reminders?'Připomínky v telefonu':'Upozornění'}</h2><button class="ntClose" type="button" aria-label="Zavřít nastavení">×</button></div>
+   ${reminders?'<p>Po připojení zařízení vyberte v profilu u připomínky „Také do telefonu“ a uložte změny.</p>':
+     '<a id="ntProfile" href="/#profil">Nastavit připomínky docházky a obědů →</a>'}
    <div id="ntStatus" role="status" aria-live="polite">Načítám nastavení…</div>
    <form id="ntPrefs" hidden>
     <div class="ntGrid">
@@ -197,7 +243,7 @@ const teamNotices=(()=>{
      <button id="ntDisconnect" type="button">Odpojit zařízení</button>
      <button id="ntDisconnectAll" type="button">Odpojit všechna zařízení</button>
     </div>
-    <p>Na zamčené obrazovce se nezobrazí text zprávy ani obsah úkolu. Připojujte jen své osobní zařízení.</p>
+    <p>Připojujte jen své osobní zařízení. Uvidíte na něm všechna zapnutá oznámení včetně připomínek. Text zpráv a obsah úkolů zůstanou v portálu.</p>
     <details>
      <summary>Jak povolit oznámení v telefonu</summary>
      <p><b>Android</b> · Otevřete portál v Chromu. Klepněte na „Povolit na tomto zařízení“ a potvrďte žádost prohlížeče.</p>
@@ -208,21 +254,30 @@ const teamNotices=(()=>{
    <button id="ntRetry" type="button" hidden>Načíst znovu</button>`
   document.body.append(dlg)
   dlg.querySelector('.ntClose').onclick=()=>dlg.close()
-  dlg.onclose=()=>dlg.remove()
+  if(!reminders)by('ntProfile').onclick=()=>dlg.close()
+  dlg.onclose=()=>{
+   dlg.remove()
+   if(active===s&&!s.busy)by('profileSettings')?.dispatchEvent(new Event('deviceschange'))
+  }
   dlg.showModal()
   by('ntPrefs').oninput=()=>controls(s)
   by('ntPrefs').onsubmit=e=>{e.preventDefault();act(s,'settings')}
-  by('ntConnect').onclick=()=>act(s,'subscribe')
+  by('ntConnect').onclick=()=>act(s,reminders||!(s.info.chat||s.info.tasks)?'subscribeReminders':'subscribe')
   by('ntDisconnect').onclick=()=>act(s,'unsubscribe')
   by('ntDisconnectAll').onclick=()=>act(s,'disconnectAll')
   by('ntTest').onclick=()=>act(s,'test')
-  by('ntRetry').onclick=()=>{dlg.remove();open()}
-  try{
-   await load(s)
-   if(active===s&&dlg.open){status('');paint(s)}
-  }catch{
-   if(active===s&&dlg.open){status('Nastavení se nepodařilo načíst. Zkontrolujte připojení.',true);by('ntRetry').hidden=false}
+  async function refresh(){
+   by('ntRetry').hidden=true
+   status('Načítám nastavení…')
+   try{
+    await load(s)
+    if(active===s&&dlg.open){status('');paint(s)}
+   }catch{
+    if(active===s&&dlg.open){status('Nastavení se nepodařilo načíst. Zkontrolujte připojení.',true);by('ntRetry').hidden=false}
+   }
   }
+  by('ntRetry').onclick=refresh
+  await refresh()
  }
  function choices(){
   const form=by('ntPrefs')
@@ -239,8 +294,7 @@ const teamNotices=(()=>{
  }
  function paint(s){
   const v=s.info
-  const allowed=v.chat||v.tasks
-  by('ntPrefs').hidden=!allowed
+  by('ntPrefs').hidden=by('ntDialog').hasAttribute('data-reminders')||!(v.chat||v.tasks)
   by('ntChat').hidden=!v.chat
   by('ntTask').hidden=!v.tasks
   for(const k of fields)by('ntPrefs').elements[k].checked=!!v.prefs[k]
@@ -249,21 +303,20 @@ const teamNotices=(()=>{
   const capable=supported()
   const denied=capable&&Notification.permission==='denied'
   const connected=known&&capable&&Notification.permission==='granted'
-  if(!allowed)status('Váš účet nemá přístup k chatu ani k úkolníčku.')
-  by('ntDevice').hidden=!allowed&&!n
-  by('ntConnect').hidden=!allowed||!v.pushKey||!capable||denied||connected
+  by('ntDevice').hidden=false
+  by('ntConnect').hidden=!v.pushKey||!capable||denied||connected
   by('ntDisconnect').hidden=!known
   by('ntDisconnectAll').hidden=n<=Number(known)
-  by('ntTest').hidden=!allowed||!connected||!v.pushKey||!(v.chat&&v.prefs.pushChat||v.tasks&&v.prefs.pushTask)
+  by('ntTest').hidden=!connected||!v.pushKey
   by('ntDeviceInfo').textContent=(!v.pushKey?'Server zatím nepodporuje mobilní oznámení.':
    !capable?'Prohlížeč zde nepodporuje oznámení. Na iPhonu otevřete portál z ikony na ploše.':
    denied?'Oznámení jsou blokovaná. Povolte je v nastavení webu a telefonu.':
    connected?'Zařízení je připojené. Oznámení mohou chodit i po odhlášení.':
-   'Připojením zapnete mobilní oznámení. Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
+   'Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
    (n?' Připojená zařízení celkem · '+n:'')
   controls(s)
  }
- async function connect(s){
+ async function connect(s,action){
   // Request the native prompt only in response to a deliberate button click.
   const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission()
   if(permission!=='granted')throw Error('Oznámení nebyla povolena. Povolte je v nastavení webu.')
@@ -282,12 +335,12 @@ const teamNotices=(()=>{
    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
    if(active!==s)return
    s.device=await idFor(sub.endpoint)
-   await request(s,'subscribe',{subscription:sub.toJSON()})
+   await request(s,action,{subscription:sub.toJSON()})
   }finally{clearTimeout(timer)}
  }
  async function act(s,action){
   if(active!==s||s.busy)return
-  if(action==='disconnectAll'&&!confirm('Odpojit od upozornění na zprávy a úkoly všechna vaše zařízení?'))return
+  if(action==='disconnectAll'&&!confirm('Odpojit všechna vaše zařízení od upozornění na zprávy, úkoly a osobní připomínky?'))return
   const results={ok:'Služba přijala zkušební oznámení. Zkontrolujte tento telefon.',
    gone:'Připojení vypršelo. Povolte oznámení znovu.',retry:'Služba je dočasně nedostupná. Zkuste to za chvíli.',
    failed:'Zkušební oznámení se nepodařilo odeslat. Ověřte oprávnění v telefonu.'}
@@ -296,8 +349,8 @@ const teamNotices=(()=>{
   status('Chvíli strpení…')
   let message,bad=false
   try{
-   if(action==='subscribe'){
-    await connect(s)
+   if(action==='subscribe'||action==='subscribeReminders'){
+    await connect(s,action)
     message='Zařízení je připojené. Můžete vyzkoušet doručení.'
    }else if(action==='settings'){
     await request(s,action,{prefs:choices()})
@@ -319,7 +372,7 @@ const teamNotices=(()=>{
    if(active===s&&by('ntDialog')?.open){
     status(message,bad)
     paint(s)
-   }
+   }else if(active===s)by('profileSettings')?.dispatchEvent(new Event('deviceschange'))
   }
  }
  return {start,stop,receive,open}

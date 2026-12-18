@@ -26,8 +26,10 @@ function notice(tag){
    return {title,tag,path:'/#ukolnicek/'+team[2],body:'Máte nový úkol v úkolníčku.'}
   }
   if(tag==='team-test')return {title,tag,path:'/#upozorneni',body:'Zkušební upozornění z portálu kliniky.'}
+  if(tag==='team-attendance')return {title,tag,path:'/dochazka.html',body:'Nezapomeňte vyplnit docházku.'}
+  if(tag==='team-lunch')return {title,tag,path:'/#obedy',body:'Zkontrolujte si objednávku obědů.'}
   if(tag==='obedy'||/^lunch-[a-f0-9]{32}$/.test(tag))return {
-   tag,path:'/#obedy',title:'Obědy na klinice',body:'Zkontrolujte si jídelníček v portálu kliniky.'
+   tag,path:'/#obedy',legacyLunch:true,title:'Obědy na klinice',body:'Zkontrolujte si jídelníček v portálu kliniky.'
   }
  }
  return {title,tag:'portal',path:'/',body:'V portálu kliniky máte nové upozornění.'}
@@ -37,7 +39,7 @@ self.addEventListener('push',event=>{
  let msg={}
  try{msg=event.data.json()||{}}catch{}
  const item=notice(msg.tag)
- if(item.path==='/#obedy'){
+ if(item.legacyLunch){
   if(typeof msg.title==='string'&&msg.title)item.title=msg.title
   if(typeof msg.body==='string'&&msg.body)item.body=msg.body
  }

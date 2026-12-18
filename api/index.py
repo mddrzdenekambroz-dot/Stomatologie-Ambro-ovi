@@ -18,7 +18,7 @@ static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf
 static=static.union(portal.MOBILE_FILES)
 allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
-    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/vedeni','/dochazka.html',
+    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/api/profile','/vedeni','/dochazka.html',
     *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
 def verify_storage(snapshot, digest, supplied):
@@ -105,6 +105,37 @@ class handler(portal.ClinicHandler):
         if cookie is not None and not self.committed:cookie=None
         return super().reply(obj,status,mime,cookie,filename,inline=inline)
 
+    def load_private(self,app,snapshot):
+        self.snapshot=snapshot
+        app.auth=portal.Auth(snapshot.folder/'ucty.db')
+        app.data=portal.Stored(snapshot.folder/'klinika.db')
+        app.database=snapshot.folder/'odeslani.db'
+        key=snapshot.folder/'odeslani.key'
+        if app.database.exists() and not key.exists():raise Unavailable()
+        app.secret=key.read_bytes() if key.exists() else None
+        if (self.route in ('/api/notices','/api/profile') or self.route in portal.reminders.ROUTES
+                or self.command=='POST' and self.route in ('/api/chat','/api/assignments')):
+            portal.notices.configure(app,snapshot.folder)
+        return key
+
+    def scheduled(self,app,slot):
+        if (self.command!='GET' or os.environ.get('VERCEL_ENV')!='production'
+                or not portal.reminders.authorized(self.headers.get('Authorization'))):
+            return self.reply({'error':'Nepovolený přístup.'},403)
+        # Each retry starts with fresh state. Do not send until the reservation is durable.
+        self.team_delivery=None
+        for _ in range(3):
+            with State() as snapshot:
+                if not snapshot.exists:raise Unavailable()
+                self.load_private(app,snapshot)
+                pending=portal.reminders.reserve(app,slot)
+                if pending:
+                    try:snapshot.commit()
+                    except Conflict:continue
+                    self.team_delivery=pending
+                return self.reply({'ok':True})
+        return self.reply({'error':'Uložení připomínek se nezdařilo.'},503)
+
     def do_GET(self):
         real=self.server
         self.committed=False
@@ -119,6 +150,8 @@ class handler(portal.ClinicHandler):
         try:
             if self.route in static and self.command in ('HEAD','GET'):
                 return super().do_GET()
+            if self.route in portal.reminders.ROUTES:
+                return self.scheduled(app,portal.reminders.ROUTES[self.route])
             if self.route not in allowed and not self.route.startswith('/api/view/'):
                 return self.reply({'error':'Stránka nebyla nalezena.'},404)
             if not re.fullmatch(r'[a-z0-9.-]{1,253}',host):
@@ -137,18 +170,10 @@ class handler(portal.ClinicHandler):
                     if verify_storage(snapshot,app.setup_hash,self.headers.get('X-Storage-Check','')):
                         return self.reply({'verified':True})
                     return self.reply({'error':'Kontrola není dostupná.'},403)
-                self.snapshot=snapshot
-                app.auth=portal.Auth(snapshot.folder/'ucty.db')
-                app.data=portal.Stored(snapshot.folder/'klinika.db')
+                key=self.load_private(app,snapshot)
                 if self.route=='/api/presence':app.live=portal.presence.Cloud(snapshot)
-                if self.route=='/api/notices' or (self.command=='POST' and self.route in ('/api/chat','/api/assignments')):
-                    portal.notices.configure(app,snapshot.folder)
                 if os.environ.get('VERCEL_ENV')=='production':
                     app.cfg=portal.posta.gmail_config(os.environ)
-                app.database=snapshot.folder/'odeslani.db'
-                key=snapshot.folder/'odeslani.key'
-                if app.database.exists() and not key.exists():raise Unavailable()
-                app.secret=key.read_bytes() if key.exists() else None
                 if self.route=='/dochazka.html' and self.command=='POST' and app.cfg.get('smtp_host'):
                     if not app.secret:
                         app.secret=secrets.token_bytes(32)

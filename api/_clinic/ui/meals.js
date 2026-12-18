@@ -38,6 +38,11 @@ const meals=(()=>{
   area.textContent=msg;area.scrollIntoView({block:'nearest'})
  }
  function preferences(){
+  if(!v.available)return `<aside class="card mealSide stack">
+   <h2>${ic('bell')} Připomínky obědů</h2>
+   <p>V profilu si zvolíte dny a čas připomínky. Portál nevidí vaše objednávky v jídelně, takže vás upozorní i po objednání.</p>
+   <a class="btn" href="/#profil">Nastavit připomínky v profilu ${ic('arrow-up-right')}</a>
+  </aside>`
   const local=!!device&&v.devices.includes(device)
   const on=Object.values(v.prefs).some(Boolean)
   const field=(k,label)=>`<label class="mealCheck"><input type="checkbox" name="${k}" aria-label="${label}"${checked(v.prefs[k])}><span></span></label>`
@@ -81,14 +86,18 @@ const meals=(()=>{
    ${!paid(d)&&!cart(d)&&eligibleLunch(d)?`<div><button id="skipDay">${chosen?'Zrušit volbu bez oběda':'Bez oběda'}</button><p class="small" style="margin-top:7px">${chosen?'Pro tento den jsou upozornění vypnutá.':'Volba vypne upozornění na tento den. Objednávky v jídelně nezmění.'}</p></div>`:''}`
  }
  function board(){
+  if(!v.available)return `<div class="card mealConnect stack">
+    <div class="mealIntro"><span class="mealIcon">${ic('utensils')}</span><h2>Objednat oběd</h2></div>
+    <p>Jídelníček, objednávky a platby najdete po přihlášení na webu jídelny.</p>
+    <div class="row">${external('Otevřít web jídelny')}</div>
+  </div>`
   if(!v.connected)return `<div class="card mealConnect stack">
     <div class="mealIntro"><span class="mealIcon">${ic('utensils')}</span><div><h2>Propojte svou jídelnu</h2><p>Objednávka obědů</p></div></div>
     <p>Po přihlášení u jídelny uvidíte nabídku, ceny a své objednané porce. Propojení platí jen pro váš účet.</p>
     <div class="steps"><div>${ic('log-in')}<span>Přihlásíte se přímo na <b>objednavkaobedu.cz</b>. Heslo zůstává u jídelny.</span></div>
     <div>${ic('calendar-days')}<span>Vyberete jídelní lístek, den a počet porcí.</span></div>
     <div>${ic('circle-check')}<span>Před objednáním zkontrolujete cenu a výběr potvrdíte.</span></div></div>
-    ${v.available?'':'<p class="note">V pilotu můžete uložit předvolby. K objednání otevřete web jídelny. Doručování upozornění je vypnuté.</p>'}
-    <div class="row"><button id="linkCanteen" class="primary" ${v.available?'':'disabled'}>Propojit účet jídelny ${ic('arrow-up-right')}</button>${external('Otevřít web jídelny')}</div>
+    <div class="row"><button id="linkCanteen" class="primary">Propojit účet jídelny ${ic('arrow-up-right')}</button>${external('Otevřít web jídelny')}</div>
     <p class="small">Žádáme o prohlížení a objednávky. Platby ani změny profilu portál neprovádí. Upozornění lze upravit už před propojením.</p></div>`
   const chosen=selected()
   return `<div class="card mealBoard stack">
@@ -104,8 +113,12 @@ const meals=(()=>{
   if(location.hash!=='#obedy'||!$('site'))return
   $('site').innerHTML=`<div class="head between"><div><div class="kicker">${esc(user.name)}</div><h1>Obědy</h1></div>${back}</div>
    <div id="lunchError" class="error" role="alert"></div>
-   ${v.terms?`<div class="note between">Jídelna vyžaduje vaše odsouhlasení podmínek. ${external('Zobrazit podmínky',v.terms)}</div>`:''}
+   ${v.available&&v.terms?`<div class="note between">Jídelna vyžaduje vaše odsouhlasení podmínek. ${external('Zobrazit podmínky',v.terms)}</div>`:''}
    <div class="mealLayout">${board()}${preferences()}</div>`
+  if(!v.available){
+   $('site').onclick=$('site').onchange=null
+   return
+  }
   $('site').onclick=action
   $('site').onchange=e=>{
    if(e.target.id==='chooseCanteen'&&e.target.value){activeDate='';update('select',{company:Number(e.target.value)})}
@@ -124,7 +137,7 @@ const meals=(()=>{
   $('site').innerHTML='<div class="head"><h1>Obědy</h1><p>Načítám nastavení a jídelníček…</p></div>'
   try{
    const result=await call('lunch')
-   await currentDevice()
+   if(result.available)await currentDevice()
    if(id!==serial||location.hash!=='#obedy')return
    v=result;paint();window.scrollTo(0,0)
    const action=new URLSearchParams(location.search).get('propojeni')
@@ -133,7 +146,7 @@ const meals=(()=>{
     if(action==='connected')flash('Účet jídelny byl připojen.')
     else panelError(action==='cancel'?'Propojení jste zrušili.':'Propojení se nedokončilo. Spusťte ho prosím znovu.')
    }
-   if(v.connected&&v.updated&&Date.now()/1000-v.updated>1800&&!v.error)await update('refresh')
+   if(v.available&&v.connected&&v.updated&&Date.now()/1000-v.updated>1800&&!v.error)await update('refresh')
   }catch(e){if(location.hash==='#obedy')$('site').innerHTML=`<div class="card stack"><p>${esc(e.message)}</p>${back}</div>`}
  }
  function loading(yes){lock=yes;if($('site'))$('site').classList.toggle('mealBusy',yes)}
