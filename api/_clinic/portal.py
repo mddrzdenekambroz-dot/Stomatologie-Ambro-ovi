@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from auth import Auth,FieldError,RateLimited,FactorRequested,ProfileConflict,MODULES as SECTIONS
+from auth import LoginMail, LOGIN_MAIL_TTL, LOGIN_MAIL_COOLDOWN
+import login_mail
 import access
 import economic_access
 import posta
@@ -305,6 +307,30 @@ class ClinicHandler(BaseHTTPRequestHandler):
         except ValueError:
             self.save_auth_limit=True
             raise
+    def reserve_login_mail(self):
+        """Local SQLite has already committed. Cloud storage must commit before SMTP."""
+
+    def login(self, data, key, token):
+        auth=self.server.auth
+        if 'challenge' in data:
+            require(set(data)<={'challenge','code','otp'} and 'code' in data,400,'Neplatný požadavek na ověření.')
+            new,user=self.guarded('mail:'+key,lambda:auth.finish_login(data['challenge'],data['code'],data.get('otp')))
+        else:
+            result=self.guarded('login:'+key,lambda:auth.begin_login(data))
+            if isinstance(result,LoginMail):
+                self.reserve_login_mail()
+                try:
+                    login_mail.send(self.server.cfg,result.email,result.code)
+                except login_mail.Unavailable:
+                    raise RequestError(503,'Ověřovací kód se nepodařilo odeslat. Zkuste to za minutu znovu. Pokud problém trvá, kontaktujte správce portálu.') from None
+                local,domain=result.email.rsplit('@',1)
+                masked=local[:1]+'***@'+domain[:1]+'***.'+domain.rsplit('.',1)[-1]
+                return self.reply(dict(emailRequired=True,challenge=result.challenge,maskedEmail=masked,
+                                       mfa=result.mfa,expiresIn=LOGIN_MAIL_TTL,retryAfter=LOGIN_MAIL_COOLDOWN))
+            new,user=result
+        if token:auth.logout(token)
+        return self.reply({'ok':True,'user':user},cookie=new)
+
     def dispatch(self,post):
         self.team_delivery=None
         self.public_asset=False
@@ -331,6 +357,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 self.limit('ip:'+self.client_address[0],80)
                 if path in ('/api/bootstrap','/api/register','/api/login'):
                     key=str(data.get('username','')).strip().lower()[:254] if path=='/api/login' else ''
+                    if path=='/api/login' and 'challenge' in data:
+                        key='mail-'+hashlib.sha256(str(data['challenge'])[:128].encode('utf-8','replace')).hexdigest()
                     self.limit('user:'+self.client_address[0]+':'+hashlib.sha256(key.encode()).hexdigest()+path,15)
             if path=='/api/bootstrap':
                 require(not auth.ready(),409,'První správce už existuje.')
@@ -340,17 +368,14 @@ class ClinicHandler(BaseHTTPRequestHandler):
                         return self.reply({'ok':False,'field':'code','error':'Ověřte kód ze souboru Ambroz-aktivace-spravce.txt.'},403)
                 elif not (app.preview or app.pin and secrets.compare_digest(code.encode(),app.pin.encode())):
                     return self.reply({'ok':False,'field':'code','error':'Opište aktuální jednorázový kód z okna serveru kliniky. Po restartu se kód mění.'},403)
-                new,user=auth.register(data,bootstrap=True,start_session=True)
+                auth.register(data,bootstrap=True,start_session=False)
                 app.pin=None
-                if token:auth.logout(token)
-                return self.reply({'ok':True,'user':user},cookie=new)
+                return self.reply({'ok':True,'loginRequired':True})
             if path=='/api/register':
                 auth.register(data)
                 return self.reply({'ok':True})
             if path=='/api/login':
-                new,user=self.guarded('login:'+key,lambda:auth.login(data))
-                if token:auth.logout(token)
-                return self.reply({'ok':True,'user':user},cookie=new)
+                return self.login(data,key,token)
             if path=='/api/logout':
                 if token:auth.logout(token)
                 return self.reply({'ok':True},cookie='')

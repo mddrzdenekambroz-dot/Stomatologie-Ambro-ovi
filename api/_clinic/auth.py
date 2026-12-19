@@ -11,6 +11,7 @@ import sqlite3
 import time
 import unicodedata
 from contextlib import contextmanager, closing
+from dataclasses import dataclass
 
 MODULES = ('agenda', 'shifts', 'stock', 'devices', 'tasks', 'leave', 'team', 'project')
 PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', 'diar', 'edit_diar', 'ceniky', *MODULES, *('edit_' + mod for mod in MODULES))
@@ -20,8 +21,14 @@ MAX_PENDING = 50
 MAX_LIMIT_BUCKETS = 2048
 LIMIT_TTL = 5 * 60
 ENROLL_TTL = 10 * 60
+LOGIN_MAIL_TTL = 5 * 60
+LOGIN_MAIL_ATTEMPTS = 5
+LOGIN_MAIL_COOLDOWN = 60
+LOGIN_MAIL_WINDOW = 15 * 60
+LOGIN_MAIL_LIMIT = 5
 ITERATIONS = 600_000
 _BAD_LOGIN = 'Nesprávné uživatelské jméno nebo heslo.'
+_BAD_CHALLENGE = 'Ověření vypršelo nebo už není platné. Přihlaste se znovu.'
 _DUMMY_SALT = secrets.token_bytes(16)
 
 
@@ -45,6 +52,16 @@ class FactorRequested(FieldError):
 
 class ProfileConflict(ValueError):
     pass
+
+
+@dataclass(frozen=True, repr=False)
+class LoginMail:
+    """Private delivery instructions. Only challenge and mfa may go to the client."""
+    challenge: str
+    email: str
+    code: str
+    mfa: bool
+    username: str
 
 
 def _validate(data, key, check, *args):
@@ -106,6 +123,13 @@ def _token_digest(token):
     if not isinstance(token, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{43}', token):
         return None
     return hashlib.sha256(token.encode('ascii')).digest()
+
+
+def _mail_mac(challenge, code, row):
+    # Bind the code to the account state and a 256-bit client secret absent from SQLite.
+    fields = (row['id'], row['owner'], row['email'], row['digest'].hex(),
+              row['mfa_secret'].hex() if row['mfa'] else None, code)
+    return hmac.digest(challenge.encode('ascii'), json.dumps(fields).encode(), 'sha256')
 
 
 def _id(value):
@@ -206,6 +230,23 @@ class Auth:
                     account INTEGER NOT NULL REFERENCES auth_mfa(account) ON DELETE CASCADE,
                     digest BLOB NOT NULL, PRIMARY KEY(account, digest)
                 );
+                CREATE TABLE IF NOT EXISTS auth_login_mail (
+                    account INTEGER PRIMARY KEY REFERENCES auth_accounts(id) ON DELETE CASCADE,
+                    challenge_hash BLOB UNIQUE NOT NULL, code_mac BLOB NOT NULL,
+                    expires REAL NOT NULL, attempts INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS auth_login_sends (
+                    account INTEGER NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE,
+                    sent REAL NOT NULL, PRIMARY KEY(account, sent)
+                );
+                -- A later reversal of an account change must not revive an old code.
+                CREATE TRIGGER IF NOT EXISTS auth_revoke_login_mail
+                AFTER UPDATE OF status,admin,email,digest ON auth_accounts
+                WHEN OLD.status<>NEW.status OR OLD.admin<>NEW.admin
+                  OR OLD.email<>NEW.email OR OLD.digest<>NEW.digest
+                BEGIN
+                    DELETE FROM auth_login_mail WHERE account=OLD.id;
+                END;
                 CREATE VIEW IF NOT EXISTS auth_profiles AS
                     SELECT a.id, a.username, a.name, a.role, a.email, a.status, a.admin, a.permissions,
                            EXISTS (SELECT 1 FROM auth_mfa WHERE account=a.id) AS mfa
@@ -374,7 +415,15 @@ class Auth:
                     db.execute('DELETE FROM auth_limits WHERE bucket=? AND failures=0 AND pending=0',
                                (key,))
 
-    def login(self, data):
+    @staticmethod
+    def _login_account(db, uid):
+        return db.execute("""SELECT p.*, a.digest, m.secret AS mfa_secret
+                             FROM clinic_profiles p JOIN auth_accounts a ON p.id=a.id
+                             LEFT JOIN auth_mfa m ON m.account=p.id WHERE p.id=?""",
+                          (uid,)).fetchone()
+
+    def begin_login(self, data):
+        """Authenticate employees or prepare a private mail challenge for an administrator."""
         _require(isinstance(data, dict), _BAD_LOGIN)
         username = _username(data.get('username'))
         password = data.get('password')
@@ -387,16 +436,77 @@ class Auth:
         _require(row is not None and hmac.compare_digest(digest, row['digest']), _BAD_LOGIN)
         with self._connection(write=True) as db:
             # Recheck after hashing so changing a password cannot resurrect an old session.
-            current = db.execute('SELECT p.*, a.digest FROM clinic_profiles AS p '
-                                 'JOIN auth_accounts AS a ON p.id=a.id WHERE p.id=?',
-                                 (row['id'],)).fetchone()
+            current = self._login_account(db, row['id'])
             _require(current and hmac.compare_digest(digest, current['digest']), _BAD_LOGIN)
             _require(current['status'] != 'pending', 'Registrace čeká na schválení správcem.')
             _require(current['status'] == 'active', 'Přístup je pozastaven. Kontaktujte správce.')
+            if current['admin']:
+                return self._begin_mail(db, current)
             if current['mfa'] and data.get('otp') in (None,''):
                 raise FactorRequested('otp', 'Zadejte kód z ověřovací aplikace nebo záložní kód.')
             _consume_factor(db, row['id'], data.get('otp'))
             return self._session(db, current)
+
+    login = begin_login
+
+    @staticmethod
+    def _begin_mail(db, row):
+        try:
+            email = _email(row['email'])
+        except ValueError:
+            raise ValueError('Účet správce nemá platný e-mail. Kontaktujte správce portálu.') from None
+        uid, now = row['id'], time.time()
+        # Count actual reservations, independently of successful logins or revoked codes.
+        db.execute('DELETE FROM auth_login_sends WHERE sent<=?', (now - LOGIN_MAIL_WINDOW,))
+        count, last = db.execute('SELECT COUNT(*), MAX(sent) FROM auth_login_sends WHERE account=?',
+                                 (uid,)).fetchone()
+        if count >= LOGIN_MAIL_LIMIT:
+            raise RateLimited('Za 15 minut lze odeslat nejvýše pět kódů. Zkuste to prosím později.')
+        if last is not None and now - last < LOGIN_MAIL_COOLDOWN:
+            raise RateLimited('Další kód si můžete vyžádat minutu po odeslání posledního kódu.')
+        challenge = secrets.token_urlsafe(32)
+        code = f'{secrets.randbelow(1_000_000):06d}'
+        db.execute('INSERT INTO auth_login_sends(account,sent) VALUES(?,?)', (uid, now))
+        db.execute('DELETE FROM auth_login_mail WHERE account=? OR expires<=?', (uid, now))
+        db.execute("""INSERT INTO auth_login_mail(account,challenge_hash,code_mac,expires,attempts)
+                      VALUES(?,?,?,?,?)""",
+                   (uid, _token_digest(challenge), _mail_mac(challenge, code, row),
+                    now + LOGIN_MAIL_TTL, LOGIN_MAIL_ATTEMPTS))
+        return LoginMail(challenge, email, code, bool(row['mfa']), row['username'])
+
+    def finish_login(self, challenge, code, otp=None):
+        """Verify and consume all factors atomically, counting failed attempts durably."""
+        digest = _token_digest(challenge)
+        if digest is None:
+            raise FieldError('challenge', _BAD_CHALLENGE)
+        with self._connection(write=True) as db:
+            pending = db.execute("""SELECT * FROM auth_login_mail WHERE challenge_hash=?
+                                    AND expires>? AND attempts>0""",
+                                 (digest, time.time())).fetchone()
+            if not pending:
+                raise FieldError('challenge', _BAD_CHALLENGE)
+            uid = pending['account']
+            current = self._login_account(db, uid)
+            if not current or current['status'] != 'active' or not current['admin']:
+                raise FieldError('challenge', _BAD_CHALLENGE)
+            try:
+                if (not isinstance(code, str) or not re.fullmatch('[0-9]{6}', code)
+                        or not hmac.compare_digest(_mail_mac(challenge, code, current),
+                                                   pending['code_mac'])):
+                    raise FieldError('code', 'Kód z e-mailu není správný.')
+                _consume_factor(db, uid, otp)
+            except ValueError as exc:
+                # Raising inside this transaction would roll back the attempt counter.
+                if pending['attempts'] == 1:
+                    db.execute('DELETE FROM auth_login_mail WHERE account=?', (uid,))
+                    error = FieldError('challenge', 'Příliš mnoho chybných pokusů. Přihlaste se znovu.')
+                else:
+                    db.execute('UPDATE auth_login_mail SET attempts=attempts-1 WHERE account=?', (uid,))
+                    error = exc
+            else:
+                db.execute('DELETE FROM auth_login_mail WHERE account=?', (uid,))
+                return self._session(db, current)
+        raise error
 
     def user(self, token):
         digest = _token_digest(token)
@@ -509,6 +619,7 @@ class Auth:
             perms = json.dumps([k for k in PERMISSIONS if not k.startswith('no_')] if give else [])
             db.execute('UPDATE auth_accounts SET status=?,permissions=? WHERE id=?',
                        ('active' if give else 'disabled', perms, target))
+            db.execute('DELETE FROM auth_login_mail WHERE account=?', (target,))
             db.execute('DELETE FROM auth_sessions WHERE account=?', (target,))
             db.execute('INSERT INTO auth_changes(stamp,actor,account,status,permissions) VALUES(?,?,?,?,?)',
                        (int(time.time()), uid, target, 'grant_admin' if give else 'revoke_admin', perms))
@@ -612,5 +723,6 @@ class Auth:
                 result = {'mfa': False}
             else:
                 result = {'ok': True}
+            db.execute('DELETE FROM auth_login_mail WHERE account=?', (uid,))
             db.execute('DELETE FROM auth_sessions WHERE account=? AND token_hash<>?', (uid, session))
             return result

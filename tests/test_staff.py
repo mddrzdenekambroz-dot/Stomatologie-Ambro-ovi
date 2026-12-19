@@ -165,6 +165,11 @@ class SecondAdministratorTest(unittest.TestCase):
         self.grant = dict(id=self.target['id'], username='second', previous='pending',
                           grant=True, password=self.owner['password'])
 
+    def login_second(self):
+        mail = self.app.auth.login(self.second)
+        self.assertEqual(mail.email, self.second['email'])
+        return self.app.auth.finish_login(mail.challenge, mail.code)
+
     def test_only_confirmed_owner_can_assign_second_admin(self):
         auth = self.app.auth
         self.assertFalse(self.target['admin'])
@@ -176,7 +181,7 @@ class SecondAdministratorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 auth.coadmin(self.me['id'],token,dict(self.grant,**changes))
         auth.coadmin(self.me['id'],self.token,self.grant)
-        token, active = auth.login(self.second)
+        token, active = self.login_second()
         self.assertTrue(active['admin'])
         self.assertFalse(active['owner'])
         self.assertEqual(auth.owner_id(),self.me['id'])
@@ -208,7 +213,7 @@ class SecondAdministratorTest(unittest.TestCase):
             expect(p.locator('[data-revoke]')).to_be_visible()
             with p.expect_response('**/api/persist'):
                 p.goto(self.app.origin+'/vedeni#zamestnanci')
-            other=session(self.app.auth.login(self.second)[0])
+            other=session(self.login_second()[0])
             with other.expect_response('**/api/persist'):
                 other.goto(self.app.origin+'/vedeni#zamestnanci')
             other.get_by_role('button',name='Přidat zaměstnance').click()

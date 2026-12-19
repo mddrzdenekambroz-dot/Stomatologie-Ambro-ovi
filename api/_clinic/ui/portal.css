@@ -117,6 +117,10 @@ dialog form{margin-top:16px}
 .pwdProgress .good{color:#266144;font-weight:570}
 .access label{scroll-margin:20px}
 .access .note a{display:block;text-decoration:underline;margin-top:8px}
+#emailHelp strong{color:var(--ink);overflow-wrap:anywhere}
+.emailLogin input[name=code]{font-size:24px;font-weight:620;font-variant-numeric:tabular-nums;letter-spacing:.42em;text-indent:.42em;text-align:center;padding:11px 6px}
+.emailLogin #otpHelp{font-size:12px}
+#emailBack{min-height:44px;margin-top:4px}
 @media(min-width:511px) and (max-width:780px),(max-width:345px){.userField #copyEmail{position:static;margin-top:4px}}
 @media(max-width:510px){.entryFields{gap:11px}.access form{gap:14px;margin-top:16px}.access .logo{margin-bottom:20px}.access h1{font-size:23px}.access .primary{margin-top:0}}
 

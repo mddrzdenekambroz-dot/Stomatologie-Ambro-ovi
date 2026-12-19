@@ -218,18 +218,19 @@ def recipients(cfg):
     return pair
 
 
-def gmail_config(env):
+def gmail_config(env, *, login_only=False):
     """Fixed Gmail endpoint. Addresses are server settings, never request fields."""
     sender = env.get('ATTENDANCE_FROM', '')
     pwd = ''.join(env.get('GMAIL_APP_PASSWORD', '').split())
-    cfg = dict(sender=sender, login=sender, to=env.get('ATTENDANCE_TO', ''),
-               cc=env.get('ATTENDANCE_CC', ''))
+    cfg = dict(sender=sender, login=sender)
     if not re.fullmatch(r'[a-zA-Z0-9.]+@gmail\.com', sender):
         return {}
-    try:
-        recipients(cfg)
-    except Problem:
-        return {}
+    if not login_only:
+        cfg.update(to=env.get('ATTENDANCE_TO', ''), cc=env.get('ATTENDANCE_CC', ''))
+        try:
+            recipients(cfg)
+        except Problem:
+            return {}
     if re.fullmatch('[a-zA-Z0-9]{16}', pwd):
         cfg.update(smtp_host='smtp.gmail.com', smtp_port=465, security='ssl', password=pwd)
     return cfg

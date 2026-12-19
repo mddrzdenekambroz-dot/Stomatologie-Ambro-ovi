@@ -63,6 +63,16 @@ class LunchSettings:
         return dict(prefs=prefs,connected=False,available=False,devices=[],mail=False,pushKey='',delivery={},terms='')
 
 class handler(portal.ClinicHandler):
+    def reserve_login_mail(self):
+        # A challenge and its rate limit must survive the end of this invocation.
+        try:
+            self.snapshot.commit()
+            self.committed=True
+        except Conflict:
+            raise portal.RequestError(409,'Přihlášení se nepodařilo uložit. Zkuste to prosím znovu.') from None
+        except Exception:
+            raise portal.RequestError(503,'Ověřovací kód nebyl odeslán. Zkuste se přihlásit za chvíli.') from None
+
     def reserve_report(self):
         # A booking must exist durably before SMTP DATA can have any effect.
         try:
@@ -195,7 +205,7 @@ class handler(portal.ClinicHandler):
                 key=self.load_private(app,snapshot)
                 if self.route=='/api/presence':app.live=portal.presence.Cloud(snapshot)
                 if os.environ.get('VERCEL_ENV')=='production':
-                    app.cfg=portal.posta.gmail_config(os.environ)
+                    app.cfg=portal.posta.gmail_config(os.environ,login_only=self.route=='/api/login')
                 if self.route=='/dochazka.html' and self.command=='POST' and app.cfg.get('smtp_host'):
                     if not app.secret:
                         app.secret=secrets.token_bytes(32)

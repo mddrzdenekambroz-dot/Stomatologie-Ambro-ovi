@@ -211,12 +211,6 @@ function enter(mode='login',notice='',newTab=false){
   submit.textContent=bootstrap?'Zakládám účet správce…':reg?'Odesílám žádost…':'Přihlašuji…'
   delete data.repeat
   for(const k of ['name','role','username','email','phone','code'])if(data[k])data[k]=data[k].trim().replace(/\s+/g,' ')
-  const signin=(text,link=false)=>{
-   state.ready=true
-   enter('login',text,link)
-   $('act').elements.namedItem('username').value=data.username
-   $('act').querySelector('.note').scrollIntoView({block:'center'})
-  }
   try{
    let result
    try{result=await call(bootstrap?'bootstrap':reg?'register':'login',data)}
@@ -229,30 +223,132 @@ function enter(mode='login',notice='',newTab=false){
      form.elements.otp.focus()
      return
     }
-    if(error.field){entry.show(error.field,error.message);return}
+    if(error.field&&form.elements.namedItem(error.field)){entry.show(error.field,error.message);return}
     if(bootstrap){
      let fresh
      try{fresh=await call('state')}catch{}
      if(fresh?.ready){
       if(fresh.user?.admin){location.reload();return}
-      return signin('Účet správce už existuje. Přihlaste se zvoleným jménem a heslem.')
+      return returnToLogin(data.username,'Účet správce už existuje. Přihlaste se zvoleným jménem a heslem.')
      }
     }
     throw error
    }
-   if(reg&&!bootstrap)return signin('Žádost je u správce. Po schválení se můžete přihlásit.')
-   let fresh
-   try{fresh=await call('state')}catch{
-    return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Spojení se serverem se přerušilo. Zkuste se přihlásit znovu.',true)
+   if(!form.isConnected)return
+   if(reg&&!bootstrap)return returnToLogin(data.username,'Žádost je u správce. Po schválení se můžete přihlásit.')
+   if(bootstrap&&result.loginRequired){
+    form.elements.password.value=form.elements.repeat.value=''
+    return returnToLogin(data.username,'Účet správce byl vytvořen. Zadejte heslo a na váš e-mail pošleme přihlašovací kód.')
    }
-   if(!fresh.user||fresh.user.id!==result.user?.id){
-    return signin((bootstrap?'Účet správce byl vytvořen. ':'')+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
+   if(result.emailRequired){
+    form.elements.password.value=''
+    delete data.password
+    return emailLogin(result,data.username)
    }
-   if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
-   else if(location.pathname==='/dochazka.html'&&(fresh.user.admin||fresh.user.permissions.includes('attendance')))location.reload()
-   else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
-   else location.replace('/')
+   await finishLogin(result,data.username,bootstrap)
   }finally{if(submit.isConnected)submit.innerHTML=initial}
+ })
+}
+
+function returnToLogin(username,notice='',link=false){
+ state.ready=true
+ enter('login',notice,link)
+ const form=$('act')
+ form.elements.username.value=username
+ form.elements.password.focus({preventScroll:true})
+ form.querySelector('.note')?.scrollIntoView({block:'center'})
+}
+async function finishLogin(result,username,bootstrap=false){
+ const message=bootstrap?'Účet správce byl vytvořen. ':''
+ let fresh
+ try{fresh=await call('state')}catch{
+  return returnToLogin(username,message+'Spojení se serverem se přerušilo. Zkuste se přihlásit znovu.',true)
+ }
+ if(!fresh.user||fresh.user.id!==result.user?.id){
+  return returnToLogin(username,message+'Prohlížeč neudržel přihlášení. Otevřete portál v nové kartě, povolte pro něj soubory cookie a přihlaste se.',true)
+ }
+ if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
+ else if(location.pathname==='/dochazka.html'&&(fresh.user.admin||fresh.user.permissions.includes('attendance')))location.reload()
+ else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
+ else location.replace('/')
+}
+function emailLogin({challenge,maskedEmail,mfa,expiresIn=300,retryAfter=60},username){
+ const access=document.querySelector('#entry .access')
+ access.innerHTML=`${logo}<h1>Ověření e-mailem</h1>
+ <p id="emailHelp">Na adresu <strong dir="ltr">${esc(maskedEmail)}</strong> jsme poslali kód. Platí ${Math.ceil(expiresIn/60)} minut od odeslání.</p>
+ <form id="act" class="stack emailLogin" method="post" novalidate>
+ <label>Šestimístný kód z e-mailu
+ <input name="code" required type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" aria-describedby="emailHelp err" dir="ltr"></label>
+ ${mfa?otpField(false,true):''}
+ <div class="error" id="err" role="alert"></div>
+ <button class="primary" type="submit">Ověřit a přihlásit se ${ic('arrow-right')}</button>
+ </form>
+ <div class="sub"><p id="emailRetry" role="status">E-mail nepřišel? Zkontrolujte i složku se spamem.</p>
+ <button class="plain" id="emailBack" type="button">${ic('arrow-left')} Zpět k přihlášení</button></div>`
+ const form=$('act'),{code,otp}=form.elements,back=$('emailBack'),submit=form.querySelector('button[type=submit]')
+ const retry=setTimeout(()=>{
+  if(form.isConnected)$('emailRetry').textContent='Potřebujete nový kód? Vraťte se k přihlášení a znovu zadejte heslo.'
+ },retryAfter*1000)
+ const expiry=setTimeout(()=>{
+  if(form.isConnected&&!submit.disabled)restart('Platnost kódu vypršela. Pro nový kód zadejte znovu heslo.')
+ },expiresIn*1000)
+ function clearStep(){
+  clearTimeout(retry)
+  clearTimeout(expiry)
+  form.reset()
+ }
+ function restart(notice){
+  clearStep()
+  returnToLogin(username,notice)
+ }
+ back.onclick=()=>restart()
+ form.oninput=e=>{
+  $('err').textContent=''
+  e.target.removeAttribute('aria-invalid')
+ }
+ code.onpaste=e=>{
+  if(!e.clipboardData)return
+  const value=e.clipboardData.getData('text').replace(/[\s-]/g,'')
+  if(value.length<6)return
+  e.preventDefault()
+  if(!/^\d{6}$/.test(value)){
+   $('err').textContent='Vložte jen šest číslic z e-mailu.'
+   return
+  }
+  code.value=value
+  code.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ code.focus()
+ function invalid(field,message){
+  field.setAttribute('aria-invalid','true')
+  field.focus()
+  field.select()
+  $('err').textContent=message
+ }
+ processForm(async data=>{
+  if(!/^\d{6}$/.test(data.code))return invalid(code,'Zadejte šest číslic z e-mailu.')
+  if(mfa&&!data.otp.trim())return invalid(otp,'Zadejte kód z aplikace nebo záložní kód.')
+  const initial=submit.innerHTML
+  back.disabled=true
+  submit.textContent='Ověřuji…'
+  try{
+   const body={challenge,code:data.code}
+   if(mfa)body.otp=data.otp.trim()
+   const result=await call('login',body)
+   if(!form.isConnected)return
+   clearStep()
+   await finishLogin(result,username)
+  }catch(error){
+   if(!form.isConnected)return
+   if(error.field==='challenge'||error.status===409||error.status===429)return restart(error.message)
+   const field=error.field==='code'?code:error.field==='otp'?otp:null
+   if(!field)throw error
+   field.value=''
+   invalid(field,error.message)
+  }finally{
+   back.disabled=false
+   submit.innerHTML=initial
+  }
  })
 }
 
@@ -287,21 +383,34 @@ window.addEventListener('pagehide',()=>{
  $('dlg').replaceChildren()
  document.querySelectorAll('#entry input').forEach(input=>input.value='')
 })
-function otpField(pairing=false){
- return `<label>Ověřovací kód
- <input name="otp" required type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="off" autocorrect="off" ${pairing?'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"':'maxlength="32"'} aria-describedby="otpHelp">
+function otpField(pairing=false,withEmail=false){
+ return `<label>${withEmail?'Kód z aplikace nebo záložní kód':'Ověřovací kód'}
+ <input name="otp" required type="text" autocomplete="${withEmail?'off':'one-time-code'}" spellcheck="false" autocapitalize="off" autocorrect="off" ${pairing?'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"':'maxlength="32"'} aria-describedby="otpHelp">
  <small id="otpHelp">${pairing?'Použijte šest číslic z ověřovací aplikace.':'Zadejte šest číslic z ověřovací aplikace nebo nepoužitý záložní kód. Každý kód platí jen jednou.'}</small></label>`
 }
 function securityMenu(){
+ const email=user.admin
+ const description=email?
+  (user.mfa?'Kromě kódu z e-mailu zadáváte také kód z aplikace. Pokud ztratíte telefon, kód z aplikace nahradí záložní kód.':'Volitelně můžete k e-mailu přidat další ověření pomocí aplikace v telefonu.'):
+  (user.mfa?'Přihlašujete se heslem a jednorázovým kódem. Záložní kódy uschovejte pro případ ztráty telefonu.':'Přidejte k heslu jednorázové kódy z aplikace v telefonu. Váš účet zůstane chráněný, i když někdo zjistí heslo.')
  modal('Zabezpečení účtu',`<div class="stack accountSecurity">
+ ${email?`<section class="stack">
+ <div class="between"><h3>Ověření e-mailem</h3><span class="pill green">Povinné</span></div>
+ <p>Po zadání hesla vám při každém přihlášení pošleme kód na adresu <b>${esc(user.email)}</b>.</p>
+ <a class="btn" href="#profil" id="emailProfile">${ic('mail')}Změnit e-mail v profilu</a>
+ </section>`:''}
  <section class="stack">
- <div class="between"><h3>Dvoufázové ověření</h3><span class="pill ${user.mfa?'green':'amber'}">${user.mfa?'Zapnuto':'Vypnuto'}</span></div>
- <p>${user.mfa?'Přihlašujete se heslem a jednorázovým kódem. Záložní kódy uschovejte pro případ ztráty telefonu.':'Přidejte k heslu jednorázové kódy z aplikace v telefonu. Váš účet zůstane chráněný, i když někdo zjistí heslo.'}</p>
- <button class="${user.mfa?'danger':'primary'}" id="factorAction">${ic('shield-check')}${user.mfa?'Vypnout dvoufázové ověření':'Zapnout dvoufázové ověření'}</button>
+ <div class="between"><h3>${email?'Ověření aplikací':'Dvoufázové ověření'}</h3><span class="pill ${user.mfa?'green':'amber'}">${user.mfa?'Zapnuto':'Vypnuto'}</span></div>
+ <p>${description}</p>
+ <button class="${user.mfa?'danger':'primary'}" id="factorAction">${ic('shield-check')}${user.mfa?'Vypnout':'Zapnout'} ${email?'ověření aplikací':'dvoufázové ověření'}</button>
  </section>
  <button id="accountPassword">${ic('key-round')}Změnit heslo</button>
  <button id="otherSessions">${ic('log-out')}Odhlásit ostatní zařízení</button>
  </div>`)
+ if(email)$('emailProfile').onclick=()=>{
+  $('dlg').close()
+  $('profileContacts')?.elements.email.focus()
+ }
  $('factorAction').onclick=()=>securityAction(user.mfa?'disable':'begin')
  $('accountPassword').onclick=password
  $('otherSessions').onclick=()=>securityAction('logout_others')
@@ -309,8 +418,11 @@ function securityMenu(){
 }
 function securityAction(action){
  const begin=action==='begin',disable=action==='disable'
- const heading=begin?'Nastavit dvoufázové ověření':disable?'Vypnout dvoufázové ověření':'Odhlásit ostatní zařízení'
- const hint=begin?'Připravte si ověřovací aplikaci, například Google Authenticator. Po ověření hesla se zobrazí klíč k propojení.':disable?'Pro další přihlášení bude stačit heslo. Všechny záložní kódy přestanou platit.':'V tomto prohlížeči zůstanete přihlášeni. Na ostatních zařízeních se budete muset znovu přihlásit.'
+ const email=user.admin,factor=email?'ověření aplikací':'dvoufázové ověření'
+ const heading=begin?'Nastavit '+factor:disable?'Vypnout '+factor:'Odhlásit ostatní zařízení'
+ const hint=begin?'Připravte si ověřovací aplikaci, například Google Authenticator. Po ověření hesla se zobrazí klíč k propojení.':disable?
+  (email?'Při dalším přihlášení budete stále potřebovat heslo a kód z e-mailu.':'Pro další přihlášení bude stačit heslo.')+' Všechny záložní kódy přestanou platit.':
+  'V tomto prohlížeči zůstanete přihlášeni. Na ostatních zařízeních se budete muset znovu přihlásit.'
  modal(heading,`<form id="act" class="stack" method="post">
  <p id="securityHint">${hint}</p>
  ${pwd('password','Současné heslo',true)}
@@ -352,7 +464,7 @@ function securityAction(action){
    if(user.mfa)showBackupCodes(result.codes)
    else{
     dlg.close()
-    flash('Dvoufázové ověření je vypnuté. Ostatní zařízení jsou odhlášena.')
+    flash(email?'Ověření aplikací je vypnuté. Ověření e-mailem zůstává povinné. Ostatní zařízení jsou odhlášena.':'Dvoufázové ověření je vypnuté. Ostatní zařízení jsou odhlášena.')
    }
   }catch(error){
    if(form.elements.otp)form.elements.otp.value=''
@@ -365,8 +477,8 @@ function securityAction(action){
 }
 function showBackupCodes(codes){
  modal('Uložte si záložní kódy',`<div class="stack accountSecurity">
- <p class="note green" role="status">Dvoufázové ověření je zapnuté. Při dalším přihlášení použijte nový kód z aplikace.</p>
- <p>Když ztratíte telefon, použijte po zadání hesla jeden z těchto kódů. Každý funguje jen jednou.</p>
+ <p class="note green" role="status">${user.admin?'Ověření aplikací je zapnuté. Při přihlášení zadejte kód z e-mailu i kód z aplikace.':'Dvoufázové ověření je zapnuté. Při dalším přihlášení použijte nový kód z aplikace.'}</p>
+ <p>Když ztratíte telefon, můžete kód z aplikace nahradit jedním ze záložních kódů. Každý funguje jen jednou.</p>
  <div id="backupCodes" class="securityCodes">${codes.map(code=>`<code dir="ltr">${esc(code)}</code>`).join('')}</div>
  <p><b>Kódy vidíte pouze teď.</b> Uložte je do bezpečného správce hesel nebo si je opište a uschovejte odděleně od telefonu. Nikomu je neposílejte.</p>
  <button id="securityDone" class="primary">Kódy mám uložené</button></div>`)
@@ -524,7 +636,7 @@ async function render(){
    cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
    if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
-   ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}Pro účet správce doporučujeme dvoufázové ověření.</div><button id="securityStart">Nastavit ověření ${ic('arrow-right')}</button></div>`:''}
+   ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}K povinnému ověření e-mailem můžete přidat ověření aplikací.</div><button id="securityStart">Nastavit aplikaci ${ic('arrow-right')}</button></div>`:''}
    <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
    ${user.admin?`<div class="card stack"><h2>Docházka zaměstnanců</h2><div class="between"><div><b>Osobní výkazy</b><p class="small">Po schválení vyplňuje každý zaměstnanec vlastní výkaz ve svém účtu.</p></div><a class="btn" href="/vedeni#dochazka">Otevřít formuláře ${ic('arrow-right')}</a></div>
    <div class="between"><div><b>Odesílání výkazů</b><p class="small">${state.mail?'SMTP nastaveno. Ověřte připojení a zkontrolujte přehled za měsíc.':'Přímé odesílání čeká na nastavení SMTP.'}</p></div><a class="btn" href="#vykazy">Odeslané výkazy ${ic('arrow-right')}</a></div></div>

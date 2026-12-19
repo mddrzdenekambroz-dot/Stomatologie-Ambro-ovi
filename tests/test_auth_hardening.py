@@ -21,6 +21,7 @@ class SessionTest(unittest.TestCase):
         fast = patch.object(auth, 'ITERATIONS', 1000)
         fast.start()
         self.addCleanup(fast.stop)
+        self.clock = self.enterContext(patch.object(auth.time, 'time', return_value=time.time()))
         self.app = auth.Auth(Path(temp.name) / 'accounts.db')
         self.data = dict(username='owner', email='owner@example.test', name='Test',
                          phone='777123456', role='Test', password=secrets.token_urlsafe(24))
@@ -31,8 +32,13 @@ class SessionTest(unittest.TestCase):
     def change(self, token, otp=None):
         return self.app.password(self.uid, self.data['password'], self.new, otp, token=token)
 
+    def login_owner(self, data):
+        self.clock.return_value += auth.LOGIN_MAIL_COOLDOWN
+        mail = self.app.login(data)
+        return self.app.finish_login(mail.challenge, mail.code, data.get('otp'))
+
     def test_password_change_checks_session_at_write_time(self):
-        other, _ = self.app.login(self.data)
+        other, _ = self.login_owner(self.data)
         reauth = self.app._reauth
 
         def sign_out(*args):
@@ -45,7 +51,7 @@ class SessionTest(unittest.TestCase):
         self.assertIsNotNone(self.app.user(other))
         self.assertTrue(self.change(other))
         self.assertIsNone(self.app.user(other))
-        self.assertEqual(self.app.login(dict(self.data, password=self.new))[1]['id'], self.uid)
+        self.assertEqual(self.login_owner(dict(self.data, password=self.new))[1]['id'], self.uid)
 
     def test_in_progress_login_does_not_restore_session_after_password_change(self):
         derive = auth._derive
@@ -61,7 +67,7 @@ class SessionTest(unittest.TestCase):
         self.assertIsNone(self.app.user(self.token))
         with self.app._connection() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM auth_sessions').fetchone()[0], 0)
-        self.assertEqual(self.app.login(dict(self.data, password=self.new))[1]['id'], self.uid)
+        self.assertEqual(self.login_owner(dict(self.data, password=self.new))[1]['id'], self.uid)
 
     def test_password_change_requires_factor_and_revokes_all_sessions(self):
         password = self.data['password']
@@ -69,14 +75,14 @@ class SessionTest(unittest.TestCase):
         code = auth._totp(base64.b32decode(secret['secret']), int(time.time()) // 30)
         codes = self.app.security(self.uid, self.token, dict(action='confirm', password=password,
                                                              otp=code))['codes']
-        other, _ = self.app.login(dict(self.data, otp=codes[0]))
+        other, _ = self.login_owner(dict(self.data, otp=codes[0]))
         with self.assertRaises(auth.FieldError):
             self.change(self.token)
         self.assertIsNotNone(self.app.user(other))
         self.assertTrue(self.change(self.token, codes[1]))
         for token in (self.token, other):
             self.assertIsNone(self.app.user(token))
-        self.assertEqual(self.app.login(dict(self.data, password=self.new, otp=codes[2]))[1]['id'],
+        self.assertEqual(self.login_owner(dict(self.data, password=self.new, otp=codes[2]))[1]['id'],
                          self.uid)
 
     def test_permission_updates_are_live_and_suspension_revokes_sessions(self):
@@ -99,7 +105,7 @@ class SessionTest(unittest.TestCase):
 
     def test_session_limit_and_expiry_apply_to_presence_and_password(self):
         for _ in range(auth.MAX_SESSIONS):
-            current, _ = self.app.login(self.data)
+            current, _ = self.login_owner(self.data)
         self.assertIsNone(self.app.user(self.token))
         self.assertEqual(self.app.presence_sessions(None), (None, {}))
         own, sessions = self.app.presence_sessions(current)
