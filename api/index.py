@@ -16,7 +16,7 @@ from vercel_state import State, Conflict, Unavailable
 guard=threading.Lock()
 recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
-static=static.union(portal.MOBILE_FILES)
+static=static.union(portal.DISTRIBUTION_FILES)
 auth_reads=frozenset(('/api/state','/api/history','/diar/prenos.zip',*portal.PRICE_LISTS,*portal.HR_TEMPLATES))
 auth_posts=frozenset(('/api/catalog','/api/price','/api/mailcheck'))
 public_posts=frozenset(('/api/bootstrap','/api/login','/api/register','/api/state'))

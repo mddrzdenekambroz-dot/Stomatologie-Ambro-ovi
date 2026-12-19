@@ -33,14 +33,17 @@ from lunch_provider import ProviderError
 from urllib.parse import parse_qs, urlencode
 
 # Public distribution files are kept outside the operational data snapshot.
-MOBILE_FILES={
-    '/mobil/Ambroz-portal.apk': ('Ambroz-portal.apk','application/vnd.android.package-archive'),
-    '/mobil/Ambroz-portal.apk.sha256': ('Ambroz-portal.apk.sha256','text/plain; charset=utf-8'),
-    '/mobil/qr.png': ('qr.png','image/png'),
-    '/.well-known/assetlinks.json': ('assetlinks.json','application/json'),
+DISTRIBUTION_FILES={
+    '/mobil/Ambroz-portal.apk': ('mobile/Ambroz-portal.apk','application/vnd.android.package-archive'),
+    '/mobil/Ambroz-portal.apk.sha256': ('mobile/Ambroz-portal.apk.sha256','text/plain; charset=utf-8'),
+    '/mobil/qr.png': ('mobile/qr.png','image/png'),
+    '/.well-known/assetlinks.json': ('mobile/assetlinks.json','application/json'),
+    '/pc/Ambroz360-Instalace.exe': ('pc/Ambroz360-Instalace.exe','application/octet-stream'),
+    '/pc/Ambroz360-Instalace.sha256': ('pc/Ambroz360-Instalace.sha256','text/plain; charset=utf-8'),
+    '/pc/Ambroz360-Windows.zip': ('pc/Ambroz360-Windows.zip','application/zip'),
 }
 
-# Unlike MOBILE_FILES these documents require a session and a separate read permission.
+# Unlike DISTRIBUTION_FILES these documents require a session and a separate read permission.
 PRICE_LISTS={f'/ceniky/{key}.pdf':key+'.pdf' for key in ('stomatologie','ortodoncie','hygiena','vse')}
 
 # Unfilled personnel templates are served only to a signed-in administrator.
@@ -385,11 +388,12 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 require(asset is not None,404,'Soubor není dostupný.')
                 self.public_asset=True
                 return self.reply(asset[0],mime=asset[1])
-            if path in MOBILE_FILES:
-                filename,mime=MOBILE_FILES[path]
-                item=root/'mobile'/filename
+            if path in DISTRIBUTION_FILES:
+                filename,mime=DISTRIBUTION_FILES[path]
+                item=root/filename
                 require(item.is_file(),404,'Instalační soubor není dostupný.')
-                return self.reply(item.read_bytes(),mime=mime,filename=filename if filename.endswith('.apk') else None)
+                download=item.suffix in ('.apk','.exe','.zip','.sha256')
+                return self.reply(item.read_bytes(),mime=mime,filename=item.name if download else None)
             static={'/app.webmanifest':'application/manifest+json','/pwa.js':'application/javascript; charset=utf-8','/znak-192.png':'image/png','/znak-512.png':'image/png'}
             if path in static:return self.reply((root/path[1:]).read_bytes(),mime=static[path])
             if path in ('/','/index.html','/registrace'):return self.page(homepage(root))

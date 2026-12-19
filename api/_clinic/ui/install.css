@@ -1,14 +1,19 @@
-#mobileEntry{display:flex;align-items:center;justify-content:center;gap:7px;margin:17px auto 0;font-size:13px;width:fit-content;max-width:100%;padding:5px 8px}
-#mobileEntry:hover,#mobileChecksum:hover{text-decoration:underline}
-#mobileEntry.miRegister{justify-content:flex-start;background:#f7f3eb;padding:10px 12px;border-radius:10px;margin:14px 0 0;width:100%}
-#mobileDashboard{margin-top:13px}
-#mobileDashboard[hidden],#mobileDialog [hidden]{display:none}
+.miEntry,.miDashboard,.miOfferLinks{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.miEntry{justify-content:center;margin:14px auto 0;gap:0}
+.miEntry a{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;padding:10px 15px}
+.miEntry a+a{position:relative}
+.miEntry a+a:before{content:"";position:absolute;left:0;height:17px;width:1px;background:var(--line)}
+.miEntry a:hover,.miMeta a:hover{text-decoration:underline}
+.miEntry.miRegister{background:#f7f3eb;border-radius:10px}
+.miDashboard{margin-top:13px}
+.miDashboard[hidden],#mobileDialog [hidden]{display:none}
 #mobileOffer{display:flex;align-items:center;gap:16px;margin:0 0 20px;background:#fffdf9;border:1px solid #e4d7c2;border-radius:16px;padding:19px 21px;box-shadow:0 2px 6px #38290506}
 #mobileOffer .miIcon{height:46px;width:46px;flex-shrink:0;display:grid;place-items:center;border-radius:14px;background:#f2e8d7;color:#77592f}
 #mobileOffer .miIcon svg{width:24px;height:24px}
 #mobileOfferTitle{font-size:18px}
 #mobileOffer p{font-size:13px;line-height:1.55;margin-top:4px}
-#mobileOfferOpen{margin-left:auto;white-space:nowrap;min-height:42px}
+.miOfferLinks{margin-left:auto;flex-shrink:0}
+.miOfferLinks .btn,.miDashboard .btn{min-height:42px}
 #mobileDismiss{padding:9px;min-width:36px;border:none;background:transparent;color:var(--deep)}
 #mobileDismiss:hover{background:#f7f2eb}
 #mobileDialog{width:min(780px,calc(100vw - 28px));padding:26px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
@@ -32,8 +37,10 @@
 #mobileDialog ol.miPanel{padding-left:34px}
 #mobileDialog li+li{margin-top:8px}
 #mobileDialog li::marker{font-weight:700;color:var(--deep)}
-#mobileDialog .miMeta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-top:9px;font-size:11px}
-#mobileApk,#mobilePwa{padding:12px;width:100%;text-align:center;min-height:44px}
+#mobileDialog .miDownloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:20px}
+#mobileDialog details+.miDownloads{margin-top:16px}
+#mobileDialog .miMeta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 6px;margin-top:8px;font-size:11px;color:var(--muted)}
+#mobileApk,#desktopDownload,#mobilePwa{padding:12px 6px;width:100%;text-align:center;min-height:44px}
 #mobilePwa{margin-top:14px}
 #mobileDialog .miTransfer{display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center;background:#f8f5ef;border-radius:14px;padding:20px 16px}
 #mobileQr{max-width:100%;height:auto;border-radius:7px;image-rendering:pixelated;background:white}
@@ -41,9 +48,9 @@
 #mobileDialog .miTransfer b{font-size:15px;margin-top:6px}
 #mobileDialog .miTip{display:flex;align-items:flex-start;gap:10px;margin-top:20px;border-top:1px solid var(--line);padding-top:16px;color:var(--deep)}
 #mobileDialog .miTip p{margin:0;font-size:12px;line-height:1.6}
-@media(min-width:761px){
- #site .head:has(#mobileDashboard:not([hidden])){position:relative;padding-right:186px}
- #mobileDashboard{position:absolute;right:0;top:8px}
+@media(min-width:861px){
+ #site .head:has(.miDashboard:not([hidden])){position:relative;padding-right:360px;overflow-wrap:anywhere}
+ .miDashboard{position:absolute;right:0;top:8px}
 }
 @media(max-width:720px){
  #mobileDialog{padding:18px;width:min(470px,calc(100vw - 20px))}
@@ -55,13 +62,22 @@
  #mobileTitle{font-size:20px}
  #mobileDialog .miPanel{padding:0 13px 15px}
  #mobileDialog summary{padding:13px}
- #mobileApk,#mobilePwa{padding:11px 7px;font-size:12px}
+ #mobileApk,#desktopDownload,#mobilePwa{padding:11px 5px;font-size:12px}
  #mobileOffer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 10px;padding:15px}
  #mobileOffer .miIcon{width:35px;height:38px;border-radius:10px;align-self:start}
  #mobileOffer .miIcon svg{height:20px;width:20px}
  #mobileOfferTitle{font-size:16px}
  #mobileOffer p{font-size:12px}
- #mobileOfferOpen{grid-column:1/-1;width:100%}
+ .miOfferLinks{grid-column:1/-1;width:100%}
+ .miOfferLinks .btn,.miDashboard .btn{flex:1;padding:9px 5px;font-size:12px;gap:5px;text-align:center}
  #mobileDismiss{grid-area:1/3;align-self:start;padding:7px}
 }
-@media print{#mobileDialog,#mobileOffer,#mobileDashboard,#mobileEntry{display:none!important}}
+@media(max-width:480px){
+ .miEntry a{font-size:12px;gap:5px;padding:12px 8px}
+ #mobileDialog .miDownloads{grid-template-columns:1fr}
+}
+@media(max-width:360px){
+ .miEntry a{font-size:11px;padding-inline:5px}
+ .miEntry .ic{width:15px}
+}
+@media print{#mobileDialog,#mobileOffer,.miDashboard,.miEntry{display:none!important}}
