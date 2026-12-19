@@ -479,11 +479,21 @@ async function render(){
   site.innerHTML=head('Upozornění není dostupné','Tento účet nemá k dané části portálu přístup.')
   return
  }
+ if(page==='dnes'){
+  if(can('agenda'))return dailyBoard.open(site,head,user)
+  site.innerHTML=head('Dnes na klinice','Přístup k Programu ordinací vám může povolit správce portálu.')
+  return
+ }
  if(page==='profil'){await employeeProfile.open(site,head);return}
  if(page==='obedy'){await meals.open();return}
  if(page==='ceniky'){
    if(can('ceniky'))priceLists(site,head)
    else site.innerHTML=head('Ceníky','K ceníkům nemáte přístup. Může vám ho povolit správce portálu.')
+   return
+ }
+ if(page==='zastupy'){
+   if(can('agenda')&&can('edit_agenda'))await operatingCalendar.open(site,head,user.id)
+   else site.innerHTML=head('Zástupy a změny provozu','Přístup vyžaduje oprávnění k úpravám programu ordinací.')
    return
  }
  if(page==='diar'){
@@ -500,9 +510,11 @@ async function render(){
    const pending=user.admin?(await call('users')).users.filter(u=>u.status==='pending').length:0
    if(hash!==location.hash)return
    const cards=[]
+   if(can('agenda'))cards.push(tile('#dnes','Dnes na klinice','Obsazení ordinací, absence, zástupy a úkoly.','calendar-days',true))
    if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
    if(can('diar'))cards.push(tile('#diar',...modules.diar))
    if(can('ceniky'))cards.push(tile('#ceniky',...modules.ceniky))
+   if(can('agenda')&&can('edit_agenda'))cards.push(tile('#zastupy','Zástupy a změny provozu','Jeden rozpis, podklady pro web, Facebook a tisk A4.','calendar-clock'))
    if(user.admin)cards.push(tile('/vedeni#zamestnanci','Zaměstnanci','Evidence aktivních a neaktivních zaměstnanců.','users'))
    if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
    if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))

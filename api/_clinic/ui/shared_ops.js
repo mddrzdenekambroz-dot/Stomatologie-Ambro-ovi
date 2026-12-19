@@ -74,11 +74,11 @@ const sharedOps=(()=>{
     }
     modal('Pohyb ve skladu',`<form id="act" class="stack">${heading}
       <div class="grid" role="group" aria-label="Směr pohybu">
-        <button type="button" data-movement="in" aria-pressed="false" ${row.qty>=999999?'disabled':''}>${ic('plus')} Příjem</button>
+        <button type="button" data-movement="in" aria-pressed="false" ${row.qty>=999999||row.supplierPending?'disabled':''}>${ic('plus')} Příjem</button>
         <button type="button" data-movement="out" aria-pressed="false" ${!row.qty?'disabled':''}>${ic('minus')} Výdej</button>
       </div>
       <label>Množství (${esc(row.unit)})<input name="amount" type="number" inputmode="numeric" min="1" max="999999" step="1" required value="1"></label>
-      <p id="afterMove" class="note" role="status">Zvolte příjem nebo výdej.</p>
+      <p id="afterMove" class="note" role="status">${row.supplierPending?'Dodávku přijímá správce v evidenci objednávek. Zde můžete zapsat výdej.':'Zvolte příjem nebo výdej.'}</p>
       <div class="error" id="err" role="alert"></div>
       <button type="submit" class="primary" disabled>Potvrdit pohyb</button></form>`)
     const f=$('act'),amount=f.elements.amount,confirm=f.querySelector('button[type=submit]')
@@ -113,7 +113,7 @@ const sharedOps=(()=>{
       try{await save({id:row.id,movement:selected,amount:Number(v.amount)})}
       finally{
         amount.disabled=false
-        directions.forEach(b=>b.disabled=b.dataset.movement==='in'?row.qty>=999999:!row.qty)
+        directions.forEach(b=>b.disabled=b.dataset.movement==='in'?(row.qty>=999999||row.supplierPending):!row.qty)
       }
     })
   }
@@ -131,8 +131,8 @@ const sharedOps=(()=>{
       fields=`<div class="fields">
         ${numberField('qty','Skladem ('+row.unit+')',row.qty)}
         ${numberField('min','Minimální zásoba ('+row.unit+')',row.min,499999)}
-        ${numberField('order','Objednáno, dosud nedodáno ('+row.unit+')',row.order)}
-        ${row.order?'<button type="button" id="opsReceive" style="align-self:end">Přičíst celou dodávku</button>':''}
+        ${row.supplierPending?'<p class="small">Nedodané zboží sleduje správce v dodavatelských objednávkách.</p>':numberField('order','Objednáno, dosud nedodáno ('+row.unit+')',row.order)}
+        ${row.order&&!row.supplierPending?'<button type="button" id="opsReceive" style="align-self:end">Přičíst celou dodávku</button>':''}
         <label class="full">Čárový kód EAN<input name="ean" type="text" inputmode="numeric" autocomplete="off" placeholder="8 nebo 13 číslic" value="${esc(row.ean||'')}">
         <small>Pro odpojení kódu nechte pole prázdné.</small></label>
         </div><p class="small">Změna slouží pouze k evidenci. Dodavateli se nic neodesílá. Při částečném příjmu zvyšte stav skladu a snižte nedodané množství.</p>`
@@ -165,7 +165,7 @@ const sharedOps=(()=>{
         if(v.ean&&data.items.some(r=>r.id!==row.id&&r.ean===v.ean))throw Error('Kód je přiřazen jiné položce.')
       }
       const action=!row?{create:true,title:v.title,due:v.due}:
-        stock?{id:row.id,qty:Number(v.qty),min:Number(v.min),order:Number(v.order),ean:v.ean}:
+        stock?{id:row.id,qty:Number(v.qty),min:Number(v.min),...(row.supplierPending?{}:{order:Number(v.order)}),ean:v.ean}:
         device?{id:row.id,next:v.next}:{id:row.id,due:v.due,done:v.done==='on'}
       if(await save(action)&&$('act')===form)$('dlg').close()
     })

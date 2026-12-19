@@ -11,6 +11,7 @@ import shared_ops
 import shared_team
 import staff
 import shared_shifts
+import supplier_orders
 
 
 class Conflict(Exception):
@@ -79,6 +80,7 @@ def persist(store,owner,revision,payload,views,*,actor=None):
         if (not team.get('pilotRemoved') or any(expected.get(flag) and not team.get(flag)
                                                 for flag in ('staffImported', 'staffMergedV1'))):
             raise Conflict('Seznam zaměstnanců se změnil. Obnovte stránku.')
+        supplier_orders.ensure_preserved(current,payload)
         shared_ops.prepare_stock(current,payload,actor if actor is not None else owner)
         if migrated or current!=payload:
             _put(db,owner,'manager',payload)
@@ -147,3 +149,42 @@ def edit_module(store,owner,actor,mod,revision,action):
                       (version INTEGER PRIMARY KEY,stamp INTEGER,actor INTEGER,module TEXT)""")
         db.execute("INSERT INTO operational_log VALUES(?,?,?,?)",(version+1,int(time.time()),actor,mod))
         return version+1
+
+
+def daily_view(store, owner, options, *, action=None, expected=None, day_hint=None):
+    """Use a separate state record so older manager tabs cannot overwrite flags."""
+    import daily
+    day = shared_shifts.today()
+    with _transaction(store, action is not None) as db:
+        model, _ = _load(db, owner)
+        record = db.execute("SELECT value FROM state WHERE owner=? AND kind='daily'", (owner,)).fetchone()
+        stored = json.loads(record[0]) if record else {'version': 0, 'rows': []}
+        if model is not None:
+            staff.prepare(model)
+        if action is not None:
+            if day_hint != day.isoformat():
+                raise Conflict('Den se změnil. Obnovte dnešní přehled.')
+            if model is None:
+                raise ValueError('Správce musí nejdřív otevřít Vedení kliniky.')
+            _verify(expected, stored['version'])
+            daily.change(model, stored['rows'], day, action)
+            stored['version'] += 1
+            _put(db, owner, 'daily', stored)
+        return {'revision': stored['version'],
+                **daily.project(model, stored['rows'], day, **options)}
+
+
+def change_supplier_order(store,owner,actor,revision,action):
+    with _transaction(store,True) as db:
+        current,version=_load(db,owner)
+        if current is None:raise ValueError('Správce musí nejdřív otevřít Vedení kliniky.')
+        duplicate=supplier_orders.already_applied(current,action)
+        if not duplicate:
+            _verify(revision,version)
+            _prepare(db,owner,current)
+            supplier_orders.apply(current,action,actor)
+            _put(db,owner,'manager',current)
+            version+=1
+            _put(db,owner,'revision',version)
+        return dict(ok=True,duplicate=duplicate,revision=version,orders=supplier_orders.orders(current),
+                    cart=current.get('purchaseCart',[]),stock=current.get('ops',{}).get('stock',[]))

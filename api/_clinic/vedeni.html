@@ -451,7 +451,7 @@ const clinicStock=(()=>{
  const match=(x,o)=>!x.ean||!o.ean||x.ean===o.ean
  const hit=(x,o)=>match(x,o)&&o.target>0&&o.price<=o.target&&!o.error
  const hits=()=>entries().filter(({x,o})=>hit(x,o)).length
- const need=()=>items().filter(x=>x.qty<=x.min&&!x.order)
+ const need=()=>items().filter(x=>x.qty<=x.min&&!onOrder(x))
  const plan=x=>Math.max(1,2*x.min-x.qty)
  function safeLink(shop,url){
   if(!url||!Object.hasOwn(shops,shop))return ''
@@ -480,20 +480,22 @@ const clinicStock=(()=>{
    <button class="link ${found?'atLimit':''}" data-stock-price="${esc(x.id)}">${found?'Cena v limitu':n?'Nabídky · '+n:'Hlídat cenu'}</button>
    <button class="link" data-stock-log="${esc(x.id)}" aria-label="Pohyby · ${esc(x.name)}">Pohyby</button></div>`
  }
- const itemHead=x=>`<div class="stockInfo"><h3>${esc(x.name)}</h3><span>${x.ean?'EAN '+esc(x.ean)+' · ':''}Skladem ${num(x.qty)} ${esc(x.unit)} · minimum ${num(x.min)} ${x.order?' · na cestě '+num(x.order):''}</span></div>`
+ const itemHead=x=>`<div class="stockInfo"><h3>${esc(x.name)}</h3><span>${x.ean?'EAN '+esc(x.ean)+' · ':''}Skladem ${num(x.qty)} ${esc(x.unit)} · minimum ${num(x.min)} ${onOrder(x)?' · na cestě '+num(onOrder(x)):''}</span></div>`
  function movements(x){
   const history=Array.isArray(x.movements)?x.movements.slice(0,20):[]
   modal('Pohyby na skladě',`<div class="stack">${itemHead(x)}
-   <div>${history.length?history.map(h=>`<div class="between stockMovement"><span class="small muted">${esc(when(h.at))} · účet ${esc(h.actor)}</span><b>${h.delta>0?'+':''}${num(h.delta)} ${esc(x.unit)}</b><span>Stav ${num(h.qty)}</span></div>`).join(''):'<p class="muted">Po uložení první změny množství se tu objeví pohyb.</p>'}</div>
+   <div>${history.length?history.map(h=>`<div class="between stockMovement"><span class="small muted">${esc(when(h.at))} · účet ${esc(h.actor)}${h.reference?' · doklad '+esc(h.reference):''}</span><b>${h.delta>0?'+':''}${num(h.delta)} ${esc(x.unit)}</b><span>Stav ${num(h.qty)}</span></div>`).join(''):'<p class="muted">Po uložení první změny množství se tu objeví pohyb.</p>'}</div>
    <div class="small muted">Až 20 posledních změn množství od zavedení této evidence. Čas je uveden pro Prahu.</div>
    <button class="btn primary" id="stockMove">Příjem nebo výdej</button></div>`)
   $('stockMove').onclick=()=>move(x)
  }
  function move(x){
+  const pending=pendingFor(x)
   form('Příjem nebo výdej',`<div class="stack">${itemHead(x)}
-   <div class="fields"><label>Typ pohybu<select name="direction"><option value="in">Příjem na sklad</option><option value="out">Výdej ze skladu</option></select></label>
+   <div class="fields"><label>Typ pohybu<select name="direction"><option value="in" ${pending?'disabled':''}>Příjem na sklad</option><option value="out" ${pending?'selected':''}>Výdej ze skladu</option></select></label>
     <label>Množství (${esc(x.unit)})<input type="number" required step="1" min="1" max="999999" name="amount" value="1" inputmode="numeric"></label></div>
-    <div class="stockInfo" id="afterMove" role="status"></div><div class="row"><button id="moveEdit" type="button" class="btn sm">Upravit kartu</button><button type="button" class="btn sm" id="movePrice">Ceny a e-shopy</button></div></div>`,v=>{
+    <div class="stockInfo" id="afterMove" role="status"></div><div class="row">${pending?'<button id="trackedReceipt" type="button" class="btn sm">Příjem dodavatelské objednávky</button>':''}<button id="moveEdit" type="button" class="btn sm">Upravit kartu</button><button type="button" class="btn sm" id="movePrice">Ceny a e-shopy</button></div></div>`,v=>{
+   if(pending&&v.direction==='in')return
    const n=Number(v.amount),after=x.qty+(v.direction==='in'?n:-n)
    if(!Number.isInteger(n)||n<1||after<0||after>999999)return toast('Zkontrolujte množství a dostupný počet jednotek.')
    if(v.direction==='in'){x.order=Math.max(0,(x.order||0)-n);if(!x.order)x.ordered=''}
@@ -510,10 +512,12 @@ const clinicStock=(()=>{
    $('afterMove').textContent=good?'Nový stav '+num(after)+' '+x.unit+(incoming&&x.order?'. Z objednávky zůstane nedodáno '+num(Math.max(0,x.order-n))+' '+x.unit+'.':''):after<0?'Výdej přesahuje zásobu.':'Zkontrolujte počet jednotek.'
   }
   formEl.oninput=refresh;refresh()
+  if(pending)$('trackedReceipt').onclick=()=>showSupplierOrders(x.id)
   $('moveEdit').onclick=()=>ops.edit('stock',x.id)
   $('movePrice').onclick=()=>manage(x)
  }
  /*STOCK_PURCHASE*/
+ /*SUPPLIER_ORDERS*/
  /*STOCK_CATALOG*/
  function mount(){
   const root=$('stockTools')
@@ -521,12 +525,14 @@ const clinicStock=(()=>{
   root.innerHTML=`<div id="stockReader"></div><div class="stockMenu">
     <div><h3>Nákupy materiálu</h3><p class="small muted" id="watchInfo" aria-live="polite"></p></div>
     <div class="row"><button id="stockCart" class="btn primary">${ic('shopping-cart')} Košík kliniky · ${cartRows().length}</button>
+    <button id="supplierOrders" class="btn">${ic('truck')} Nedodané objednávky · ${supplierOrders().filter(o=>o.status==='open').length}</button>
     <button id="openCatalog" class="btn">${ic('search')} Katalog dodavatelů</button>
     <button id="watchList" class="btn">${ic('tags')} Ceny a e-shopy</button>
     <button id="buyProposal" class="btn">${ic('shopping-cart')} Návrh nákupu · ${need().length}</button></div></div>`
   stockScan.mount($('stockReader'),scanned)
   $('stockReader').insertAdjacentHTML('beforeend','<p class="small muted scanPrivacy">Po načtení vyhledáme číslo EAN u čtyř dodavatelů.</p>')
   $('stockCart').onclick=showCart
+  $('supplierOrders').onclick=()=>showSupplierOrders()
   $('openCatalog').onclick=()=>showCatalog()
   $('watchList').onclick=overview
   $('buyProposal').onclick=proposal
@@ -773,7 +779,7 @@ const clinicStock=(()=>{
   }
   recalc()
  }
- return {mount,label,eanField,checkCode,hits,overview,scanned,showCatalog}
+ return {mount,label,eanField,checkCode,hits,overview,scanned,showCatalog,onOrder,pendingFor,showSupplierOrders}
 })()
 
 
@@ -1683,13 +1689,14 @@ const crew=(()=>{
   });
   const list=k=>db.ops[k], filterBy={stock:'all',devices:'all'}, search={stock:'',devices:''};
   const isLow=x=>x.qty<=x.min, low=()=>list('stock').filter(isLow);
-  const reorder=()=>low().filter(x=>!x.order);
+  const orderedQty=x=>typeof clinicStock!=='undefined'?clinicStock.onOrder(x):x.order||0;
+  const reorder=()=>low().filter(x=>!orderedQty(x));
   const due=()=>list('devices').filter(x=>x.next<=addDays(today(),30));
   const isLate=x=>x.next<today();
   const amount=x=>Math.max(1,2*x.min-x.qty);
   const byId=(k,id)=>list(k).find(x=>x.id===id);
   const summary=(k)=>k==='stock'
-    ? [['all','Všechny položky',list(k),'package'],['low','Na minimu a níže',low(),'alert-triangle'],['reorder','K objednání',reorder(),'shopping-cart'],['order','Objednáno',list(k).filter(x=>x.order),'truck']]
+    ? [['all','Všechny položky',list(k),'package'],['low','Na minimu a níže',low(),'alert-triangle'],['reorder','K objednání',reorder(),'shopping-cart'],['order','Objednáno',list(k).filter(x=>orderedQty(x)),'truck']]
     : [['all','Všechny přístroje',list(k),'wrench'],['due','Do 30 dnů i po termínu',due(),'calendar-clock'],['late','Po termínu',list(k).filter(isLate),'alert-triangle']];
   const norm=s=>s.toLocaleLowerCase('cs').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   function rows(k){
@@ -1711,11 +1718,11 @@ const crew=(()=>{
   const stockRow=x=>`<tr class="opStock">
     <td><button class="link opName" ${clinicListener("click",function(event){ops.edit('stock',x.id)})}>${esc(x.name)}</button><div class="small muted">${esc(x.supplier||'Bez dodavatele')}</div>${typeof clinicStock!=='undefined'?clinicStock.label(x):''}</td>
     <td><div class="opQty">${icbtn('minus','Odebrat jednotku',()=>ops.change(x.id,-1),!x.qty)}
-    <strong>${num(x.qty)} ${esc(x.unit)}</strong>${icbtn('plus','Přidat jednotku',()=>ops.change(x.id,1),x.qty>=999999)}</div></td>
+    <strong>${num(x.qty)} ${esc(x.unit)}</strong>${icbtn('plus','Přidat jednotku',()=>ops.change(x.id,1),x.qty>=999999||clinicStock.pendingFor(x))}</div></td>
     <td>${num(x.min)} ${esc(x.unit)}</td>
     <td>${money(x.price)}</td>
-    <td>${x.order?`<span class="pill blue">Objednáno ${num(x.order)} ${esc(x.unit)}</span>`:isLow(x)?'<span class="pill amber">Doplnit</span>':'<span class="pill green">Dostatek</span>'}</td>
-    <td><div class="opBtns"><button class="btn sm" ${clinicListener("click",function(event){ops.order(x.id)})}>${x.order?'Příjem':'Objednat'}</button>
+    <td>${orderedQty(x)?`<span class="pill blue">Objednáno ${num(orderedQty(x))} ${esc(x.unit)}</span>`:isLow(x)?'<span class="pill amber">Doplnit</span>':'<span class="pill green">Dostatek</span>'}</td>
+    <td><div class="opBtns"><button class="btn sm" ${clinicListener("click",function(event){ops.order(x.id)})}>${orderedQty(x)?'Příjem':'Objednat'}</button>
     ${icbtn('pencil','Upravit',()=>ops.edit('stock',x.id))}${icbtn('trash-2','Odstranit',()=>ops.remove('stock',x.id))}</div></td></tr>`;
   const deviceRow=x=>`<tr class="opDevice">
     <td><button class="link opName" ${clinicListener("click",function(event){ops.history(x.id)})}>${esc(x.name)}</button><div class="small muted">${esc(x.code||'Bez čísla')} · ${esc(x.room)}</div></td>
@@ -1731,7 +1738,7 @@ const crew=(()=>{
     return `<div class="tablewrap"><table><thead><tr>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${data.map(stk?stockRow:deviceRow).join('')}</tbody></table></div>
       <div class="small muted" style="padding-top:14px">${stk?
       (filterBy[k]==='reorder'?'Návrh doplnění na dvojnásobek minima za '+money(data.reduce((s,x)=>s+amount(x)*x.price,0))+' · Počty najdete v CSV.':
-       filterBy[k]==='order'?'Objednané množství celkem za '+money(data.reduce((s,x)=>s+x.order*x.price,0))+' · Odhad podle aktuálních cen.':
+       filterBy[k]==='order'?'Objednané množství celkem za '+money(data.reduce((s,x)=>s+orderedQty(x)*x.price,0))+' · Odhad podle aktuálních cen.':
       'Hodnota zobrazených zásob je '+money(data.reduce((s,x)=>s+x.price*x.qty,0))+'. Příjem objednávky potvrdíte tlačítkem Příjem.'):
       'Kliknutím na název přístroje otevřete historii servisu.'}</div>`;
   }
@@ -1791,6 +1798,8 @@ const crew=(()=>{
         Object.keys(v).forEach(key=>v[key]=v[key].trim());
         if(!v.name||!(stk?v.unit:v.room))return toast('Vyplňte prosím povinná pole.');
         if(stk){
+          if(id&&clinicStock.pendingFor(x)&&(v.unit!==x.unit||(v.ean||'')!==(x.ean||'')||Number(v.qty)>x.qty))
+            return toast('U nedodané objednávky zapište příjem v dodavatelských objednávkách. Jednotku ani EAN neměňte.');
           if('ean' in v&&!clinicStock.checkCode(v.ean,id))return;
           for(let key of ['qty','price','min'])v[key]=Number(v[key]);
           if(!id)Object.assign(v,{order:0,ordered:''});
@@ -1807,7 +1816,7 @@ const crew=(()=>{
   }
   function remove(k,id){
     const x=byId(k,id);
-    if(k==='stock'&&x.order)return toast('Nejprve přijměte nebo zrušte evidovanou objednávku.');
+    if(k==='stock'&&orderedQty(x))return toast('Nejprve přijměte nebo zrušte evidovanou objednávku.');
     confirmAction(k==='stock'?'Odstranit vybranou položku ze skladu?':'Odstranit přístroj včetně historie servisu?',()=>{
       db.ops[k]=list(k).filter(x=>x.id!==id);save('Záznam byl odstraněn.');
     });
@@ -1819,6 +1828,7 @@ const crew=(()=>{
   }
   function order(id){
     const x=byId('stock',id);
+    if(typeof clinicStock!=='undefined'&&clinicStock.pendingFor(x))return clinicStock.showSupplierOrders(x.id);
     const head=`<div class="box" style="margin-bottom:18px;overflow-wrap:anywhere"><h3>${esc(x.name)}</h3>
       <div class="small muted">${esc(x.supplier||'Bez dodavatele')} · Skladem ${num(x.qty)} ${esc(x.unit)} · Minimum ${num(x.min)}</div></div>`;
     if(x.order){
@@ -1867,7 +1877,7 @@ const crew=(()=>{
     if(!data.length)return toast('Pro export vyberte neprázdnou skupinu.');
     const values=stk?
       [['Materiál','Jednotka','Dodavatel','Skladem','Minimum','Kč za jednotku','Objednáno','Datum objednávky','Navrženo k objednání','Návrh v Kč','EAN'],
-        ...data.map(x=>{const n=isLow(x)&&!x.order?amount(x):0;return [x.name,x.unit,x.supplier,x.qty,x.min,x.price,x.order,x.ordered,n,n*x.price,x.ean||'']})]:
+        ...data.map(x=>{const n=isLow(x)&&!orderedQty(x)?amount(x):0;return [x.name,x.unit,x.supplier,x.qty,x.min,x.price,orderedQty(x),x.ordered,n,n*x.price,x.ean||'']})]:
       [['Přístroj','Umístění','Číslo','Servisní firma','Další termín','Poslední servis','Náklady celkem v Kč'],
         ...data.map(x=>[x.name,x.room,x.code,x.provider,x.next,x.log[0]?.date||'',x.log.reduce((s,l)=>s+l.cost,0)])];
     const quote=s=>'"'+(/^[\s]*[=+@-]/.test(String(s))?"'":'')+String(s).replace(/"/g,'""')+'"';
