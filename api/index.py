@@ -22,7 +22,7 @@ auth_posts=frozenset(('/api/catalog','/api/price','/api/mailcheck'))
 public_posts=frozenset(('/api/bootstrap','/api/login','/api/register','/api/state'))
 allowed=frozenset(('/api/today','/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
-    '/api/operating-changes','/zastupy/tisk',
+    '/api/operating-changes','/zastupy/tisk','/api/workday','/api/work-photo','/api/room-qr',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/supplier-orders','/api/lunch','/api/notices','/api/profile','/vedeni','/dochazka.html',
     *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
@@ -131,7 +131,7 @@ class handler(portal.ClinicHandler):
         if app.database.exists() and not key.exists():raise Unavailable()
         app.secret=key.read_bytes() if key.exists() else None
         if (self.route in ('/api/notices','/api/profile') or self.route in portal.reminders.ROUTES
-                or self.command=='POST' and self.route in ('/api/chat','/api/assignments')):
+                or self.command=='POST' and self.route in ('/api/chat','/api/assignments','/api/workday')):
             portal.notices.configure(app,snapshot.folder)
         return key
 

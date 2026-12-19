@@ -14,7 +14,8 @@ from contextlib import contextmanager, closing
 from dataclasses import dataclass
 
 MODULES = ('agenda', 'shifts', 'stock', 'devices', 'tasks', 'leave', 'team', 'project')
-PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', 'diar', 'edit_diar', 'ceniky', *MODULES, *('edit_' + mod for mod in MODULES))
+PERMISSIONS = ('attendance', 'submit', 'no_chat', 'no_assignments', 'no_board', 'no_incidents',
+               'no_checks', 'no_leave_requests', 'diar', 'edit_diar', 'ceniky', *MODULES, *('edit_' + mod for mod in MODULES))
 SESSION_TTL = 8 * 60 * 60
 MAX_SESSIONS = 5
 MAX_PENDING = 50

@@ -1,0 +1,14 @@
+.ob-board [hidden]{display:none!important}
+.ob-board .ob-compose textarea{min-width:0;width:100%;resize:vertical;font:400 14px/1.5 Inter,Arial,sans-serif;border:1px solid #dcd7ce;border-radius:9px;padding:10px 12px;color:var(--ink)}
+.ob-board .ob-compose label.row{cursor:pointer;flex-wrap:nowrap}
+.ob-board .ob-urgent{border-left:4px solid #ae4c43}
+.ob-board article .op-copy{color:var(--ink)}
+.ob-board summary{cursor:pointer;color:var(--deep);font-size:13px;font-weight:650}
+.ob-board .ob-receipts{border-top:1px solid var(--line);padding-top:12px}
+.ob-board .ob-receipts .line{font-size:13px;padding:9px 0}
+.ob-board .ob-archive :is(button,p){margin-top:8px}
+.ob-board .ob-archive summary{font-weight:500;font-size:12px}
+@media(max-width:600px){
+ .ob-board :is(.ob-compose textarea,.ob-compose input){font-size:16px}
+ .ob-board [data-ob-new],.ob-board [data-ob-confirm]{width:100%}
+}

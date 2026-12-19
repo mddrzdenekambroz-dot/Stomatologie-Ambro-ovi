@@ -12,7 +12,11 @@ const accounts=(()=>{
   project:'Přidat milník z nabídky, upravit termín a splnění.'
  }
  const keys=Object.keys(sections)
- const personal={assignments:'Úkolníček',chat:'Týmový chat'}
+ const personal={assignments:'Úkolníček',chat:'Týmový chat',board:'Nástěnka',incidents:'Předávky a závady',
+  checks:'Kontroly ordinací',leave_requests:'Žádosti o dovolenou'}
+ const personalHelp={assignments:'Zadávat a přijímat osobní úkoly.',chat:'Psát kolegům a vytvářet skupiny.',
+  board:'Číst oznámení vedení a potvrzovat přečtení.',incidents:'Předávat práci kolegům a hlásit závady.',
+  checks:'Vyplnit ranní a večerní seznam v ordinaci.',leave_requests:'Požádat o vlastní volno a vidět domluvené zástupy.'}
  const allowed=perms=>Object.keys(personal).filter(k=>!perms.includes('no_'+k)).map(k=>personal[k])
  const labels={all:'Všechny',pending:'Ke schválení',active:'Aktivní',disabled:'Pozastavené'}
  const status={pending:['Čeká','amber'],active:['Aktivní','green'],disabled:['Pozastaveno','red']}
@@ -179,7 +183,7 @@ const accounts=(()=>{
     <div class="ac-own">
       <label>${check('attendance','Moje docházka')}<span>Moje docházka<small>Vyplnit a vytisknout vlastní výkaz.</small></span></label>
       <label>${check('submit','Odeslání výkazu')}<span>Odeslání výkazu<small>Odeslat výkaz účetní s kopií majiteli.</small></span></label>
-      ${Object.entries(personal).map(([key,title])=>`<label><input type="checkbox" name="${key}" aria-label="${title}" ${u.permissions.includes('no_'+key)?'':'checked'}><span>${title}<small>${key==='chat'?'Psát kolegům a vytvářet skupiny.':'Zadávat a přijímat osobní úkoly.'}</small></span></label>`).join('')}
+      ${Object.entries(personal).map(([key,title])=>`<label><input type="checkbox" name="${key}" aria-label="${title}" ${u.permissions.includes('no_'+key)?'':'checked'}><span>${title}<small>${personalHelp[key]}</small></span></label>`).join('')}
       <label class="ac-prices">${check('ceniky','Ceníky')}<span>Ceníky<small>Otevřít, tisknout a stáhnout ceníky pro pacienty.</small></span></label>
     </div>
     <div class="ac-grid">

@@ -1,0 +1,18 @@
+.oi-view [hidden]{display:none!important}
+.oi-view details summary{color:var(--deep);font-weight:620;font-size:13px;cursor:pointer}
+.oi-view details[open] summary{margin-bottom:10px}
+.oi-view .oi-group{display:grid;min-width:0;margin:0;padding:14px;gap:12px;border:1px solid var(--line);border-radius:11px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.oi-view legend{font-weight:620;font-size:13px}
+.oi-view .oi-note{padding:10px 12px;border-left:3px solid #d5b682;background:#faf8f3;border-radius:4px 10px 10px 4px;font-size:13px}
+.oi-view .oi-urgent{border-left:4px solid #bd4d3e}
+.oi-view .op-actions>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.oi-view .op-actions select{width:auto;max-width:100%}
+.oi-view .oi-item h2{font-size:19px}
+.oi-view textarea{font:inherit;font-weight:450;font-size:14px;padding:10px;border:1px solid #dfd9cf;color:var(--ink);border-radius:9px;resize:vertical;min-width:0;width:100%}
+@media(max-width:600px){
+ .oi-view input,.oi-view textarea,.oi-view select{font-size:16px}
+ .oi-view input[type=file]{font-size:13px}
+ .oi-view .oi-compose .op-actions label{width:100%}
+ .oi-view .oi-item h2{font-size:17px}
+ .oi-view .op-actions button{min-height:42px}
+}

@@ -28,6 +28,7 @@ import notices
 import reminders
 import diary
 import operating_changes
+import workday
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs, urlencode
@@ -75,12 +76,14 @@ def _bundle(root):
             raise ValueError('Neplatný soubor písma.')
         return b'url('+add(payload,'woff2','font/woff2')+b')'
     names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','diary','profile','daily','operating_changes','screen')
+           'notices','presence','accounts','assignments','messenger','install','diary','profile','daily','operating_changes',
+           'ops_board','ops_checks','ops_leave','ops_photos','ops_incidents','workday','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     fonts=_FONT.sub(font,b'\n'.join(faces))
     style=fonts+b'\n'+b'\n'.join((root/'ui'/(n+'.css')).read_bytes()
-                    for n in ('portal','notices','install','diary','scanner','profile','daily','operating_changes'))
+                    for n in ('portal','notices','install','diary','scanner','profile','daily','operating_changes',
+                              'workday','ops_board','ops_checks','ops_incidents'))
     css=add(style,'css','text/css; charset=utf-8')
     jsfile=add(scripts,'js','application/javascript; charset=utf-8')
     tags=(b'<link rel="stylesheet" href="'+css+b'" integrity="'+_integrity(style)+b'">'
@@ -193,7 +196,7 @@ def body_length(headers,path):
             'Transfer-Encoding' not in headers and 'Content-Encoding' not in headers,
             400,'Neplatný formát dat.')
     length=int(lengths[0])
-    maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path in ('/api/diar','/api/operating-changes') else 16384
+    maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 73728 if path=='/api/workday' else 65536 if path in ('/api/diar','/api/operating-changes') else 16384
     require(1<=length<=maximum,413,'Neplatná velikost dat.')
     return length
 
@@ -531,6 +534,44 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 raise RequestError(exc.status,str(exc)) from None
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
             return self.reply(status)
+        if path in ('/api/workday','/api/work-photo','/api/room-qr'):
+            query=urlsplit(self.path).query
+            require(path=='/api/workday' or not post,405)
+            require(not post or not query,400,'Neplatný požadavek.')
+            pending=[]
+            def notify(db, recipients, kind, target):
+                notices.queue(db,recipients,kind,target,pending)
+            try:
+                if path=='/api/room-qr':
+                    require(collaboration.visible(user,'checks'))
+                    match=re.fullmatch(r'room=([1-6])',query)
+                    require(match,400,'Neplatná ordinace.')
+                    origin='https://ambroz-portal.vercel.app' if getattr(app,'online',False) else app.origin
+                    return self.reply(workday.room_qr(origin,int(match[1])),mime='image/png')
+                if path=='/api/work-photo':
+                    require(self.headers.get('Sec-Fetch-Site') in (None,'none','same-origin'))
+                    match=re.fullmatch(r'id=([1-9][0-9]{0,14})',query)
+                    require(match,400,'Neplatný výběr fotografie.')
+                    photo=workday.handle(app.data,auth,user,'predavky',photo=int(match[1]))
+                    require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                    return self.reply(photo,mime='image/jpeg')
+                if post:
+                    self.limit('workday:'+str(uid),160)
+                    require(type(data.get('user')) is int and data.pop('user')==uid,403,'Přihlášený účet se změnil.')
+                    screen=data.pop('screen',None)
+                    with app.access_lock:
+                        require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                        result=workday.handle(app.data,auth,user,screen,data,emit=notify)
+                else:
+                    q=parse_qs(query,keep_blank_values=True,max_num_fields=2)
+                    require(set(q)=={'screen','user'} and len(q['screen'])==1,400,'Neplatný výběr.')
+                    require(q['user']==[str(uid)],403,'Přihlášený účet se změnil.')
+                    result=workday.handle(app.data,auth,user,q['screen'][0])
+            except collaboration.Rejected as exc:
+                raise RequestError(exc.status,str(exc)) from None
+            require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+            self.team_delivery=pending
+            return self.reply(result)
         if path in ('/api/chat','/api/assignments','/api/inbox'):
             feature=path[5:]
             if post:
@@ -547,6 +588,8 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 def emit(db, recipients, kind, target):
                     notices.queue(db,recipients,kind,target,pending)
                 result=collaboration.handle(app.data,auth,uid,feature,fields,post,emit)
+                if feature=='inbox':
+                    result['workday']=workday.handle(app.data,auth,user,'summary')
             except collaboration.Rejected as exc:
                 raise RequestError(exc.status,str(exc)) from None
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')

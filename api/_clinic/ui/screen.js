@@ -269,7 +269,7 @@ async function finishLogin(result,username,bootstrap=false){
  }
  if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
  else if(location.pathname==='/dochazka.html'&&(fresh.user.admin||fresh.user.permissions.includes('attendance')))location.reload()
- else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
+ else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||workdayUI.route(location.hash)||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
  else location.replace('/')
 }
 function emailLogin({challenge,maskedEmail,mfa,expiresIn=300,retryAfter=60},username){
@@ -508,9 +508,11 @@ function shell(){
 const back=`<a href="#uvod" class="btn">${ic('arrow-left')} Zpět na portál</a>`
 async function updateInbox(){
  const chat=document.querySelector('.tile[href="#chat"]'),tasks=document.querySelector('.tile[href="#ukolnicek"]')
- if(!user||document.hidden||(!chat&&!tasks))return
+ const home=$('opHome')
+ if(!user||document.hidden||(!chat&&!tasks&&!home))return
  try{
   const counts=await call('inbox?user='+user.id)
+  workdayUI.counts(home,counts.workday)
   for(const [tile,count,label] of [[chat,counts.unread,'Nepřečtené zprávy'],[tasks,counts.opened,'K vyřízení']]){
    if(!tile?.isConnected)continue
    tile.querySelector('.teamCount')?.remove()
@@ -591,6 +593,8 @@ async function render(){
   site.innerHTML=head('Upozornění není dostupné','Tento účet nemá k dané části portálu přístup.')
   return
  }
+ const workspace=workdayUI.route(hash)
+ if(workspace)return workdayUI.open(site,head,workspace)
  if(page==='dnes'){
   if(can('agenda'))return dailyBoard.open(site,head,user)
   site.innerHTML=head('Dnes na klinice','Přístup k Programu ordinací vám může povolit správce portálu.')
@@ -621,23 +625,27 @@ async function render(){
  }else{
    const pending=user.admin?(await call('users')).users.filter(u=>u.status==='pending').length:0
    if(hash!==location.hash)return
-   const cards=[]
-   if(can('agenda'))cards.push(tile('#dnes','Dnes na klinice','Obsazení ordinací, absence, zástupy a úkoly.','calendar-days',true))
-   if(user.admin)cards.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
-   if(can('diar'))cards.push(tile('#diar',...modules.diar))
-   if(can('ceniky'))cards.push(tile('#ceniky',...modules.ceniky))
-   if(can('agenda')&&can('edit_agenda'))cards.push(tile('#zastupy','Zástupy a změny provozu','Jeden rozpis, podklady pro web, Facebook a tisk A4.','calendar-clock'))
-   if(user.admin)cards.push(tile('/vedeni#zamestnanci','Zaměstnanci','Evidence aktivních a neaktivních zaměstnanců.','users'))
-   if(user.admin)cards.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
-   if(enabled('assignments'))cards.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
-   if(enabled('chat'))cards.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
-   if(can('attendance'))cards.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
-   cards.push(tile('#profil','Můj profil','Telefon, e-mail a osobní připomínky.','user-round-cog'))
-   cards.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
-   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))cards.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
+   const personal=[],clinic=[],management=[]
+   if(can('agenda'))clinic.push(tile('#dnes','Dnes na klinice','Obsazení ordinací, absence, zástupy a úkoly.','calendar-days',true))
+   if(user.admin)management.push(tile('/vedeni','Vedení kliniky','Provoz, plánování a ekonomika kliniky.','layout-dashboard',true),tile('#ucty','Účty a oprávnění',pending?'Žádosti ke schválení · '+pending:'Schvalování registrací a přístupů.','user-round-cog'))
+   if(can('diar'))clinic.push(tile('#diar',...modules.diar))
+   if(can('ceniky'))clinic.push(tile('#ceniky',...modules.ceniky))
+   if(can('agenda')&&can('edit_agenda'))clinic.push(tile('#zastupy','Zástupy a změny provozu','Jeden rozpis, podklady pro web, Facebook a tisk A4.','calendar-clock'))
+   if(user.admin)management.push(tile('/vedeni#zamestnanci','Zaměstnanci','Evidence aktivních a neaktivních zaměstnanců.','users'))
+   if(user.admin)management.push(tile('/vedeni#sklad','Sklad a nákupy','Načíst EAN, zkontrolovat ceny a připravit objednávku.','scan-barcode'))
+   if(enabled('assignments'))personal.push(tile('#ukolnicek','Úkolníček','Zadat úkol kolegovi, změnit stav nebo přidat poznámku.','clipboard-list'))
+   if(enabled('chat'))personal.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
+   if(can('attendance'))personal.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
+   personal.push(tile('#profil','Můj profil','Telefon, e-mail a osobní připomínky.','user-round-cog'))
+   personal.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
+   if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))clinic.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
+   const category=(title,links)=>links.length?`<section class="op-category"><h2 class="section">${title}</h2><div class="tiles">${links.join('')}</div></section>`:''
    site.innerHTML=`<div class="head"><div class="kicker">${user.admin?'Správce kliniky':'Zaměstnanecký portál'}</div><h1>${esc(user.name)}</h1><p>${esc(user.role)} · ${esc(user.username)}</p></div>
    ${user.admin?`<div class="between note" id="securityTip" ${user.mfa?'hidden':''}><div class="row">${ic('shield-check')}K povinnému ověření e-mailem můžete přidat ověření aplikací.</div><button id="securityStart">Nastavit aplikaci ${ic('arrow-right')}</button></div>`:''}
-   <div class="tiles${user.admin?' adminTiles':''}">${cards.join('')}</div>${!cards.length?'<div class="note">Účet je aktivní. Správce vám zatím nepřidělil žádný přístup.</div>':''}
+   ${workdayUI.dashboard()}
+   ${category('Moje práce',personal)}
+   ${category('Ordinace a tým',clinic)}
+   ${category('Správa kliniky',management)}
    ${user.admin?`<div class="card stack"><h2>Docházka zaměstnanců</h2><div class="between"><div><b>Osobní výkazy</b><p class="small">Po schválení vyplňuje každý zaměstnanec vlastní výkaz ve svém účtu.</p></div><a class="btn" href="/vedeni#dochazka">Otevřít formuláře ${ic('arrow-right')}</a></div>
    <div class="between"><div><b>Odesílání výkazů</b><p class="small">${state.mail?'SMTP nastaveno. Ověřte připojení a zkontrolujte přehled za měsíc.':'Přímé odesílání čeká na nastavení SMTP.'}</p></div><a class="btn" href="#vykazy">Odeslané výkazy ${ic('arrow-right')}</a></div></div>
    ${state.package?`<div class="card stack" style="margin-top:16px"><h2>Nasazení na klinice</h2><p class="small">Balíček pro správce obsahuje portál, formuláře a návod pro Windows. Účty a hesla z tohoto prostředí se do něj nepřenášejí.</p><div class="row"><a class="btn" download href="/Ambroz-portal-Windows.zip">${ic('download')} Portál pro Windows</a>${state.transfer?`<button type="button" id="keyTransfer">${ic('key-round')} Klíč k ekonomice pro Windows</button>`:''}<a class="btn" download href="/Ambroz-dochazka-formulare.zip">${ic('download')} Samostatné formuláře</a></div></div>`:''}`:''}
