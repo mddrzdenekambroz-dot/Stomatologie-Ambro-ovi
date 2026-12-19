@@ -11,6 +11,8 @@ import secrets
 import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import supplier_orders
+
 
 _FIELDS = {
     'stock': {'qty', 'min', 'order', 'ean'},
@@ -216,6 +218,7 @@ def read(db, mod, edit):
     templates = list(_TITLES.get(mod, ())) if rows is not None and edit is True else []
     owners = _owners(db) if rows and mod in _TITLES else {}
     items = []
+    tracked = supplier_orders.open_units(db) if mod == 'stock' else {}
     for key, row in _index(rows or [], mod).items():
         if mod == 'stock':
             name = row.get('name')
@@ -223,6 +226,9 @@ def read(db, mod, edit):
             item = dict(name=title, unit=_label(row.get('unit'), 'ks', 8),
                         qty=_count(row.get('qty'), 'qty'), min=_count(row.get('min'), 'min'),
                         order=_count(row.get('order'), 'order'))
+            if tracked.get(row['id']):
+                item['order'] = (item['order'] or 0) + tracked[row['id']]
+                item['supplierPending'] = True
             if valid_ean(row.get('ean')):
                 item['ean'] = row['ean']
         elif mod == 'devices':
@@ -271,6 +277,14 @@ def change(db, mod, action, *, actor=None):
         raise ValueError('Položka není k dispozici. Obnovte přehled.')
     updates = _movement(item, action) if is_movement else {k: action[k] for k in fields}
     if mod == 'stock':
+        if supplier_orders.open_units(db)[item['id']]:
+            if updates.get('order', 0):
+                raise ValueError('Položka již čeká v dodavatelské objednávce.')
+            if updates.get('ean', item.get('ean')) != item.get('ean'):
+                raise ValueError('EAN nelze měnit, dokud není dodavatelská objednávka uzavřená.')
+            old = _count(item.get('qty'), 'qty')
+            if 'qty' in updates and (old is None or type(updates['qty']) is not int or updates['qty'] > old):
+                raise ValueError('Dodávku musí správce potvrdit v dodavatelských objednávkách.')
         for k, value in updates.items():
             if k == 'ean':
                 _validate_ean(value, (r.get('ean') for r in rows if type(r) is dict and r is not item))

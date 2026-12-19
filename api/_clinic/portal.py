@@ -17,6 +17,7 @@ import economic_access
 import posta
 import prices
 import purchase
+import supplier_orders
 import catalog
 import staff
 import collaboration
@@ -24,6 +25,7 @@ import presence
 import notices
 import reminders
 import diary
+import operating_changes
 from lunch import Lunch
 from lunch_provider import ProviderError
 from urllib.parse import parse_qs, urlencode
@@ -68,12 +70,12 @@ def _bundle(root):
             raise ValueError('Neplatný soubor písma.')
         return b'url('+add(payload,'woff2','font/woff2')+b')'
     names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','diary','profile','screen')
+           'notices','presence','accounts','assignments','messenger','install','diary','profile','daily','operating_changes','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     fonts=_FONT.sub(font,b'\n'.join(faces))
     style=fonts+b'\n'+b'\n'.join((root/'ui'/(n+'.css')).read_bytes()
-                    for n in ('portal','notices','install','diary','scanner','profile'))
+                    for n in ('portal','notices','install','diary','scanner','profile','daily','operating_changes'))
     css=add(style,'css','text/css; charset=utf-8')
     jsfile=add(scripts,'js','application/javascript; charset=utf-8')
     tags=(b'<link rel="stylesheet" href="'+css+b'" integrity="'+_integrity(style)+b'">'
@@ -115,6 +117,7 @@ def workspace_page(root, name):
         scanner=ui('ean-reader.js')+'\n;\n'+ui('scan.js')
         stock=ui('purchase.js').replace('/*SHOP_SEARCHES*/null',js(prices.SEARCH_LINKS),1)
         src=src.replace('/*STOCK_SCANNER*/',scanner,1).replace('/*STOCK_PURCHASE*/',stock,1)
+        src=src.replace('/*SUPPLIER_ORDERS*/',ui('supplier_orders.js'),1)
         src=src.replace('/*STOCK_CATALOG*/',ui('catalog.js'),1)
         style+='\n'+ui('scanner.css')+'\n'+ui('purchase.css')+'\n'+ui('catalog.css')
         # Keep the planning simulator and external calendar separate.
@@ -185,7 +188,7 @@ def body_length(headers,path):
             'Transfer-Encoding' not in headers and 'Content-Encoding' not in headers,
             400,'Neplatný formát dat.')
     length=int(lengths[0])
-    maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path=='/api/diar' else 16384
+    maximum=2500000 if path=='/api/persist' else 900000 if path in ('/api/draft','/dochazka.html') else 65536 if path in ('/api/diar','/api/operating-changes') else 16384
     require(1<=length<=maximum,413,'Neplatná velikost dat.')
     return length
 
@@ -520,6 +523,46 @@ class ClinicHandler(BaseHTTPRequestHandler):
             require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
             self.team_delivery=pending
             return self.reply(result)
+        if path in ('/api/operating-changes','/zastupy/tisk'):
+            require(can('agenda') and can('edit_agenda'))
+            owner=auth.owner_id()
+            params=parse_qs(urlsplit(self.path).query,keep_blank_values=True,max_num_fields=2)
+            if path=='/zastupy/tisk':
+                require(not post,405)
+                require(set(params)=={'draft','revision'} and all(len(v)==1 for v in params.values()),
+                        400,'Neplatný výběr rozpisu.')
+                obj=operating_changes.read(app.data,owner)
+                draft=next((d for d in obj['drafts'] if d['id']==params['draft'][0]),None)
+                require(draft is not None,404,'Rozpis není k dispozici.')
+                require(str(obj['revision'])==params['revision'][0],409,'Rozpis se změnil. Otevřete poslední verzi v portálu.')
+                require(auth.user(token)==user)
+                return self.page(operating_changes.print_page(draft))
+            if post:
+                require(not params and set(data)=={'uid','revision','action'},400,'Neplatný požadavek.')
+                require(type(data['uid']) is int and data['uid']==uid,403,'Přihlášený účet se změnil. Obnovte stránku.')
+                with app.access_lock:
+                    require(auth.user(token)==user)
+                    obj=operating_changes.change(app.data,owner,data['revision'],data['action'])
+            else:
+                require(not params or set(params)=={'draft'} and len(params['draft'])==1,
+                        400,'Neplatný výběr rozpisu.')
+                obj=operating_changes.read(app.data,owner)
+                obj['selected']=params['draft'][0] if params else (obj['drafts'][0]['id'] if obj['drafts'] else '')
+            require(auth.user(token)==user)
+            draft=next((d for d in obj['drafts'] if d['id']==obj['selected']),None)
+            return self.reply(dict(**obj,preview=operating_changes.exports(draft) if draft is not None else None))
+        if path=='/api/supplier-orders':
+            require(admin)
+            require(post,405)
+            require(type(data.get('uid')) is int and data['uid']==uid,403,
+                    'Přihlášený účet se změnil. Obnovte stránku.')
+            require(set(data)=={'uid','revision','change'},400,'Neplatný požadavek.')
+            change=supplier_orders.normalize(data['change'], prices.SEARCH_LINKS)
+            self.limit('supplier-order:'+str(uid),80)
+            with app.access_lock:
+                require(auth.user(token)==user,401,'Přihlaste se prosím znovu.')
+                result=access.change_supplier_order(app.data,auth.owner_id(),uid,data['revision'],change)
+            return self.reply(result)
         if path=='/api/catalog':
             require(admin)
             require(post,405,'Použijte hledání v katalogu.')
@@ -554,6 +597,25 @@ class ClinicHandler(BaseHTTPRequestHandler):
             self.limit('mailcheck:'+str(uid),4)
             posta.verify(app.cfg)
             return self.reply({'ok':True})
+        if path=='/api/today':
+            require(can('agenda'))
+            options=dict(leave=can('leave'),team=can('team'),tasks=can('tasks'),edit=can('edit_agenda'))
+            owner=auth.owner_id()
+            with app.access_lock:
+                require(auth.user(token)==user,403,'Přístup se změnil. Obnovte stránku.')
+                if post:
+                    require(options['edit'])
+                    require(type(data.get('uid')) is int and data['uid']==uid,403,
+                            'Přihlášený účet se změnil. Obnovte stránku.')
+                    require(set(data)=={'revision','action','uid','date'} and type(data['action']) is dict,
+                            400,'Neplatná změna.')
+                result=access.daily_view(app.data,owner,options,
+                                         action=data['action'] if post else None,
+                                         expected=data['revision'] if post else None,
+                                         day_hint=data['date'] if post else None)
+                if result.get('configured'):
+                    result['changes']=operating_changes.for_day(app.data,owner,result['date'])
+            return self.reply(result)
         if path.startswith('/api/view/'):
             mod=path.removeprefix('/api/view/')
             require(mod in MODULES and can(mod))

@@ -10,6 +10,8 @@ function shopLink(o){
 }
 function addToCart(o,ean,qty){
   if(conflict)return toast('Před úpravou košíku obnovte aktuální data.')
+  const tracked=items().find(x=>x.ean===ean)
+  if(tracked&&onOrder(tracked))return toast('Položka už čeká na dodání. Zkontrolujte evidované objednávky.')
   const rows=cartRows().slice()
   const i=rows.findIndex(r=>r.ean===ean&&r.shop===o.shop)
   if(i<0&&rows.length>=200)return toast('Košík je plný. Nejprve odeberte některou položku.')
@@ -39,6 +41,7 @@ function showCart(){
           <div class="between">${shopLink(r)}<button class="link" data-remove="${i}">Odebrat</button></div>
         </article>`
       }).join('')}
+      <button type="button" class="btn sm" data-record-shop="${esc(shop)}">Zaevidovat již potvrzenou objednávku</button>
     </section>`
   }).join('')
   modal('Košík kliniky',`<div class="stack stockPanel purchase">
@@ -80,8 +83,10 @@ function showCart(){
     $('cartSave').hidden=!changed
     $('cartSave').disabled=!valid
     for(const b of $('dialog').querySelectorAll('[data-remove]'))b.disabled=!valid
+    for(const b of $('dialog').querySelectorAll('[data-record-shop]'))b.disabled=!valid||changed
     return valid?next:null
   }
+  for(const b of $('dialog').querySelectorAll('[data-record-shop]'))b.onclick=()=>recordSupplier(b.dataset.recordShop)
   for(const input of inputs)input.oninput=calculate
   const commit=next=>{db.purchaseCart=next;save('Košík byl upraven.')}
   $('cartSave').onclick=()=>{const next=calculate();if(next){commit(next);showCart()}}
@@ -122,8 +127,8 @@ async function scanned(code){
   if(!stockScan.valid(code))return
   const x=items().find(r=>r.ean===code)
   const saved=x?offers(x).filter(o=>match(x,o)&&!o.error&&o.price<100000000):[]
-  const n=x&&x.qty<=x.min&&!x.order?plan(x):1
-  const quantityHint=x?.order?'Část zboží už je na cestě. Před nákupem ověřte množství.':
+  const n=x&&x.qty<=x.min&&!onOrder(x)?plan(x):1
+  const quantityHint=x&&onOrder(x)?'Část zboží už je na cestě. Před nákupem ověřte množství.':
     n>1?'Návrh doplní dvojnásobek minima, pokud jedna jednotka odpovídá balení.':'Ověřte počet kusů v balení a DPH.'
   modal('Nákup podle EAN',`<div class="stack stockPanel purchase">
     ${x?itemHead(x):`<div class="stockInfo"><h3 id="eanName">EAN ${esc(code)}</h3><span id="eanDesc">Kód zatím není přiřazený ve skladu.</span></div>`}

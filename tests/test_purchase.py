@@ -211,6 +211,75 @@ class PurchaseTest(unittest.TestCase):
         p.click('#moveScanned')
         expect(p.locator('#modalTitle')).to_have_text('Příjem nebo výdej')
 
+    def test_supplier_order_receives_partial_and_full_exactly_once(self):
+        p = self.page
+        with p.expect_response('**/api/persist'):
+            p.evaluate("""code=>{db.ops.stock[0].ean=code;db.ops.stock[0].unit='ks';save()}""", CODE)
+        stock_before = p.evaluate('db.ops.stock[0].qty')
+        self.scan()
+        p.fill('#scanQty','3')
+        with p.expect_response('**/api/persist'):
+            p.click('[data-cart-add]')
+        p.click('[data-record-shop=medplus]')
+        p.fill('#modalForm [name=reference]', 'PO-TEST-1')
+        p.fill('#modalForm [data-units]', '8')
+        with p.expect_response('**/api/supplier-orders') as response:
+            p.click('#modalForm [type=submit]')
+        self.assertEqual(response.value.status, 200)
+        expect(p.locator('#dialog')).to_contain_text('zbývá 24 ks')
+        self.assertEqual(p.evaluate('db.ops.stock[0].qty'), stock_before)
+        self.assertEqual(p.evaluate('db.purchaseCart'), [])
+        owner = self.app.auth.owner_id()
+        order = response.value.json()['orders'][0]
+        record = dict(action='record',shop='medplus',reference='PO-TEST-1',
+                      lines=[dict(ean=CODE,packages=3,units=8)])
+        def call(token, change, revision=0):
+            return self.request(token, dict(uid=owner, revision=revision, change=change),
+                                '/api/supplier-orders')
+        self.assertEqual(call(self.staff, record)[0],403)
+        self.assertEqual(call('', record)[0],401)
+        self.assertTrue(json.loads(call(self.admin, record)[1])['duplicate'])
+        status, body = self.request(self.staff)
+        self.assertEqual(status,200)
+        info = next(x for x in json.loads(body)['data']['items'] if x.get('ean')==CODE)
+        self.assertEqual(info['order'],24)
+        self.assertTrue(info['supplierPending'])
+        for word in (b'PO-TEST-1',b'supplierOrders',b'medplus'):
+            self.assertNotIn(word,body)
+
+        p.click('[data-receive-order]')
+        p.fill('#modalForm [name=reference]', 'DL-001')
+        p.fill('#modalForm [data-goods]', '1')
+        expect(p.locator('[data-result]')).to_contain_text('8 ks')
+        with p.expect_response('**/api/supplier-orders') as response:
+            p.click('#modalForm [type=submit]')
+        self.assertEqual(response.value.status,200)
+        expect(p.locator('#dialog')).to_contain_text('zbývá 16 ks')
+        self.assertEqual(p.evaluate('db.ops.stock[0].qty'),stock_before+8)
+        move = p.evaluate('db.ops.stock[0].movements[0]')
+        self.assertEqual((move['delta'],move['reference']), (8,'DL-001'))
+        receive = dict(action='receive',order=order['id'],reference='DL-001',lines={CODE:1})
+        retry = json.loads(call(self.admin,receive)[1])
+        self.assertTrue(retry['duplicate'])
+        self.assertEqual(retry['stock'][0]['qty'],stock_before+8)
+        self.assertEqual(call(self.admin,dict(receive,lines={CODE:2}))[0],400)
+        self.assertEqual(call(self.admin,dict(receive,reference='DL-002'))[0],409)
+        self.assertEqual(call(self.admin,dict(receive,reference='DL-BAD',lines={CODE:3}),
+                              response.value.json()['revision'])[0],400)
+
+        p.reload()
+        p.click('#supplierOrders')
+        p.click('[data-receive-order]')
+        p.fill('#modalForm [name=reference]','DL-002')
+        p.fill('#modalForm [data-goods]','2')
+        with p.expect_response('**/api/supplier-orders') as response:
+            p.click('#modalForm [type=submit]')
+        self.assertEqual(response.value.status,200)
+        expect(p.locator('#dialog')).to_contain_text('Dodáno')
+        expect(p.locator('#dialog')).to_contain_text('Doklady a historie (2)')
+        self.assertEqual(p.evaluate('db.ops.stock[0].qty'),stock_before+24)
+        self.assertEqual(len(response.value.json()['orders']),1)
+
     def test_employee_scan_stays_in_inventory(self):
         p = self.page
         self.ctx.add_cookies([dict(name='ambroz_sid', value=self.staff, url=self.app.origin)])

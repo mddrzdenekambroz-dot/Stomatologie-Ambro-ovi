@@ -20,9 +20,10 @@ static=static.union(portal.MOBILE_FILES)
 auth_reads=frozenset(('/api/state','/api/history','/diar/prenos.zip',*portal.PRICE_LISTS,*portal.HR_TEMPLATES))
 auth_posts=frozenset(('/api/catalog','/api/price','/api/mailcheck'))
 public_posts=frozenset(('/api/bootstrap','/api/login','/api/register','/api/state'))
-allowed=frozenset(('/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
+allowed=frozenset(('/api/today','/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
-    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/lunch','/api/notices','/api/profile','/vedeni','/dochazka.html',
+    '/api/operating-changes','/zastupy/tisk',
+    '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/supplier-orders','/api/lunch','/api/notices','/api/profile','/vedeni','/dochazka.html',
     *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
 def verify_storage(snapshot, digest, supplied):
