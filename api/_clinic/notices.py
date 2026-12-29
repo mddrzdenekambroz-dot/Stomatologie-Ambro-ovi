@@ -85,7 +85,8 @@ def feed(app, user):
 def payload(kind, target=None):
     text = {'chat':'Máte novou zprávu v chatu.', 'task':'Máte nový úkol v úkolníčku.',
             'attendance':'Nezapomeňte vyplnit dnešní docházku.',
-            'lunch':'Nezapomeňte si vybrat obědy.',
+            'lunch':'Nezapomeňte si vyplnit obědy.',
+            'lunch-test':'Zkouška připomínky · Nezapomeňte si vyplnit obědy.',
             'test':'Zkušební upozornění z portálu kliniky.'}
     return dict(title='Stomatologie Ambrožovi',body=text[kind],
                 tag='team-'+kind+('-'+str(target) if target else ''))
@@ -136,7 +137,7 @@ def handle(app, user, fields, post):
     check(type(fields.get('user')) is int and fields['user']==uid,'Přihlášený účet se změnil.',403)
     action = fields.get('action') if post else None
     params = {'settings':{'prefs'},'subscribe':{'subscription'},'subscribeReminders':{'subscription'},'unsubscribe':{'device'},
-              'disconnectAll':set(),'test':{'device'},'prepare':set()}
+              'disconnectAll':set(),'test':{'device'},'testLunch':set(),'prepare':set()}
     if post:
         check(type(action) is str and action in params and set(fields)=={'user','action'}|params[action])
     else:
@@ -144,7 +145,7 @@ def handle(app, user, fields, post):
     if action=='prepare' and getattr(app,'notice_setup',False):
         configure(app,app.data.path.parent,True)
     enabled = bool(app.notice_push and app.notice_box and app.notice_push.public_key)
-    if action in ('subscribe','subscribeReminders','test'):
+    if action in ('subscribe','subscribeReminders','test','testLunch'):
         check(enabled,'Mobilní upozornění nejsou dostupná.',503)
     if action=='subscribe':
         check(visible(user,'chat') or visible(user,'assignments'),'Týmové funkce nejsou povoleny.',403)
@@ -182,11 +183,24 @@ def handle(app, user, fields, post):
                 db.execute('DELETE FROM notice_device WHERE person=? AND device=?',(uid,device))
             else:
                 trial = row[0]
+        elif action=='testLunch':
+            targets = db.execute('SELECT device,data FROM notice_device WHERE person=?',(uid,)).fetchall()
+            check(targets,'Nejdřív povolte oznámení v telefonu.')
         elif action=='disconnectAll':
             db.execute('DELETE FROM notice_device WHERE person=?',(uid,))
         result = read(db,user,True)
         result.update(due=reminders.due(app,user,db),pushKey=app.notice_push.public_key if enabled else '',
                       needsSetup=bool(getattr(app,'notice_setup',False)))
+    if action=='testLunch':
+        # A manual test never consumes the scheduled reminder.
+        with ThreadPoolExecutor(max_workers=DEVICES) as pool:
+            codes = list(pool.map(lambda item: send(app,item[1],payload('lunch-test')),targets))
+        expired = [(uid,*item) for item,code in zip(targets,codes) if code=='gone']
+        if expired:
+            with closing(sqlite3.connect(app.data.path,timeout=5)) as db,db:
+                db.executemany('DELETE FROM notice_device WHERE person=? AND device=? AND data=?',expired)
+                result['devices'] = read(db,user,True)['devices']
+        result['lunchTest'] = dict(total=len(codes),accepted=codes.count('ok'),expired=len(expired))
     if trial:
         code = send(app,trial,payload('test'))
         result['testResult'] = code

@@ -148,7 +148,7 @@ class MobilePush:
             body = _record(sub['keys'], payload)
             headers = {'Authorization': 'vapid t=' + token + ', k=' + self.public_key,
                        'Content-Type':'application/octet-stream', 'Content-Encoding':'aes128gcm',
-                       'TTL':'3600', 'Urgency':'normal'}
+                       'TTL':'3600', 'Urgency':'high' if payload.get('tag') in ('team-lunch','team-lunch-test','team-test') else 'normal'}
             client = http.client.HTTPSConnection(host, timeout=8, context=ssl.create_default_context())
             client.request('POST', '/' + path, body=body, headers=headers)
             code = client.getresponse().status

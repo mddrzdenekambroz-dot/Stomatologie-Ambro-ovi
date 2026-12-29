@@ -12,7 +12,7 @@ const employeeProfile=(()=>{
  function reminder(p,k){
   const v=p.prefs[k],attendance=k==='attendance',allowed=!attendance||p.canAttendance
   const hint=attendance?(allowed?'Jen pokud v osobním výkazu chybí dnešní zápis.':'K osobní docházce potřebujete oprávnění od správce.'):
-    'Připomeneme vám kontrolu obědů. Objednávky v jídelně portál nevidí.'
+    'Připomeneme vám vyplnění obědů. Objednávky v jídelně portál nevidí.'
   return `<section class="pr-kind" aria-labelledby="${k}Title">
    <label class="pr-switch">
     <span class="pr-symbol">${ic(attendance?'calendar-check':'utensils')}</span>
@@ -133,7 +133,7 @@ const employeeProfile=(()=>{
    canPush=data.devices>0&&data.pushAvailable
    info.textContent=!data.pushAvailable?'Doručování do telefonu teď není k dispozici.':
       !data.devices?'Připojte vlastní telefon a povolte oznámení.':
-      'Počet připojených zařízení · '+data.devices
+      'Počet připojených zařízení · '+data.devices+'. Telefon připojte přímo z aplikace v mobilu.'
    for(const k of kinds){
     field(k,'Push').disabled=!canPush
     if(!canPush)field(k,'Push').checked=false

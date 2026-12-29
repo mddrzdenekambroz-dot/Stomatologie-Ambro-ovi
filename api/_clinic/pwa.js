@@ -25,9 +25,10 @@ function notice(tag){
    if(team[1]==='chat')return {title,tag,path:'/#chat/'+team[2],body:'Máte novou zprávu v chatu.',renotify:true}
    return {title,tag,path:'/#ukolnicek/'+team[2],body:'Máte nový úkol v úkolníčku.'}
   }
-  if(tag==='team-test')return {title,tag,path:'/#upozorneni',body:'Zkušební upozornění z portálu kliniky.'}
+  if(tag==='team-test')return {title,tag,path:'/#upozorneni',body:'Zkušební upozornění z portálu kliniky.',renotify:true}
   if(tag==='team-attendance')return {title,tag,path:'/dochazka.html',body:'Nezapomeňte vyplnit docházku.'}
-  if(tag==='team-lunch')return {title,tag,path:'/#obedy',body:'Zkontrolujte si objednávku obědů.'}
+  if(tag==='team-lunch')return {title,tag,path:'/#obedy',body:'Nezapomeňte si vyplnit obědy.',renotify:true}
+  if(tag==='team-lunch-test')return {title,tag,path:'/#obedy',body:'Zkouška připomínky · Nezapomeňte si vyplnit obědy.',renotify:true}
   if(tag==='obedy'||/^lunch-[a-f0-9]{32}$/.test(tag))return {
    tag,path:'/#obedy',legacyLunch:true,title:'Obědy na klinice',body:'Zkontrolujte si jídelníček v portálu kliniky.'
   }

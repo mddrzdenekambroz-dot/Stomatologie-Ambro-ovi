@@ -512,7 +512,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
         if path=='/api/notices':
             if post:
                 self.limit('notices:'+str(uid),50)
-                if data.get('action')=='test':self.limit('notice-trial:'+str(uid),5)
+                if data.get('action') in ('test','testLunch'):self.limit('notice-trial:'+str(uid),5)
                 fields=data
             else:
                 require(urlsplit(self.path).query=='user='+str(uid),403,'Neplatný účet.')

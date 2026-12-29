@@ -255,14 +255,17 @@ const teamNotices=(()=>{
     <p id="ntDeviceInfo"></p>
     <div class="ntButtons">
      <button id="ntConnect" class="primary" type="button">Povolit na tomto zařízení</button>
-     <button id="ntTest" type="button">Poslat zkušební oznámení</button>
+     <button id="ntTest" type="button">Test pouze na tomto zařízení</button>
+     <button id="ntLunchTest" type="button">Vyzkoušet obědy na všech mých zařízeních</button>
+     <button id="ntLocal" type="button">Ověřit zobrazení na tomto zařízení</button>
      <button id="ntDisconnect" type="button">Odpojit zařízení</button>
      <button id="ntDisconnectAll" type="button">Odpojit všechna zařízení</button>
     </div>
+    <p>Chcete dostávat připomínky na mobil? Otevřete tuto nabídku přímo na telefonu a povolte oznámení. V profilu zapněte Obědy a „Také do telefonu“, vyberte dny a uložte připomínky.</p>
     <p>Připojujte jen své osobní zařízení. Uvidíte na něm všechna zapnutá oznámení včetně připomínek. Text zpráv a obsah úkolů zůstanou v portálu.</p>
     <details>
      <summary>Jak povolit oznámení v telefonu</summary>
-     <p><b>Android</b> · Otevřete portál v Chromu. Klepněte na „Povolit na tomto zařízení“ a potvrďte žádost prohlížeče.</p>
+     <p><b>Android</b> · Otevřete portál v Chromu. Klepněte na „Povolit na tomto zařízení“ a potvrďte žádost prohlížeče. Pokud test nevidíte, v nastavení Androidu zkontrolujte oznámení pro Chrome i aplikaci kliniky a režim Nerušit.</p>
      <p><b>iPhone a iPad</b> · Od verze 16.4 otevřete portál v Safari. V nabídce Sdílet zvolte Přidat na plochu. Portál pak spusťte z nové ikony, přihlaste se a povolte oznámení.</p>
      <p>Pokud jste oznámení dříve zamítli, povolte je v nastavení webu a telefonu a znovu otevřete tuto nabídku.</p>
     </details>
@@ -281,6 +284,8 @@ const teamNotices=(()=>{
   by('ntConnect').onclick=()=>act(s,reminders||!(s.info.chat||s.info.tasks)?'subscribeReminders':'subscribe')
   by('ntDisconnect').onclick=()=>act(s,'unsubscribe')
   by('ntDisconnectAll').onclick=()=>act(s,'disconnectAll')
+  by('ntLunchTest').onclick=()=>act(s,'testLunch')
+  by('ntLocal').onclick=()=>act(s,'local')
   by('ntTest').onclick=()=>act(s,'test')
   async function refresh(){
    by('ntRetry').hidden=true
@@ -323,12 +328,14 @@ const teamNotices=(()=>{
   by('ntConnect').hidden=!v.pushKey||!capable||denied||connected
   by('ntDisconnect').hidden=!known
   by('ntDisconnectAll').hidden=n<=Number(known)
+  by('ntLunchTest').hidden=!n||!v.pushKey
+  by('ntLocal').hidden=!connected
   by('ntTest').hidden=!connected||!v.pushKey
   by('ntDeviceInfo').textContent=(!v.pushKey?'Server zatím nepodporuje mobilní oznámení.':
    !capable?'Prohlížeč zde nepodporuje oznámení. Na iPhonu otevřete portál z ikony na ploše.':
    denied?'Oznámení jsou blokovaná. Povolte je v nastavení webu a telefonu.':
    connected?'Zařízení je připojené. Oznámení mohou chodit i po odhlášení.':
-   'Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
+   'Toto zařízení není připojené. Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
    (n?' Připojená zařízení celkem · '+n:'')
   controls(s)
  }
@@ -357,7 +364,7 @@ const teamNotices=(()=>{
  async function act(s,action){
   if(active!==s||s.busy)return
   if(action==='disconnectAll'&&!confirm('Odpojit všechna vaše zařízení od upozornění na zprávy, úkoly a osobní připomínky?'))return
-  const results={ok:'Služba přijala zkušební oznámení. Zkontrolujte tento telefon.',
+  const results={ok:'Služba přijala zkušební oznámení. Zkontrolujte toto zařízení.',
    gone:'Připojení vypršelo. Povolte oznámení znovu.',retry:'Služba je dočasně nedostupná. Zkuste to za chvíli.',
    failed:'Zkušební oznámení se nepodařilo odeslat. Ověřte oprávnění v telefonu.'}
   s.busy=true
@@ -371,6 +378,19 @@ const teamNotices=(()=>{
    }else if(action==='settings'){
     await request(s,action,{prefs:choices()})
     message='Nastavení je uložené.'
+   }else if(action==='local'){
+    const reg=await navigator.serviceWorker.getRegistration('/')
+    if(!reg?.active)throw Error('Obnovte stránku a zkuste to znovu.')
+    await reg.showNotification('Stomatologie Ambrožovi',{tag:'team-lunch-test',renotify:true,
+     body:'Místní test · Nezapomeňte si vyplnit obědy.',icon:'/znak-192.png',lang:'cs'})
+    message='Tento test proběhl bez serveru. Pokud oznámení nevidíte, zkontrolujte oprávnění telefonu a režim Nerušit.'
+   }else if(action==='testLunch'){
+    const {accepted,total,expired}=(await request(s,action)).lunchTest
+    bad=accepted!==total
+    message='Služba přijala test obědů pro '+accepted+' z '+total+' zařízení. '+
+     (expired?'Vypršelá připojení · '+expired+'. Povolte oznámení znovu v telefonu. ' : '')+
+     (accepted+expired<total?'U části zařízení se odeslání nezdařilo. Zkuste to znovu. ':'')+
+     (accepted?'Zkontrolujte oznámení v telefonu.':'')
    }else if(action==='test'){
     const result=await request(s,action,{device:s.device})
     bad=result?.testResult!=='ok'
@@ -388,6 +408,7 @@ const teamNotices=(()=>{
    if(active===s&&by('ntDialog')?.open){
     status(message,bad)
     paint(s)
+    by('ntStatus').scrollIntoView({block:'nearest'})
    }else if(active===s)by('profileSettings')?.dispatchEvent(new Event('deviceschange'))
   }
  }

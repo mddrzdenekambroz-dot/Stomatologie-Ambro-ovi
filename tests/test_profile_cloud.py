@@ -122,6 +122,17 @@ class ScheduledTest(unittest.TestCase):
             result,device = post(dict(user=uid,action='subscribeReminders',subscription=subscription),'/api/notices')
         self.assertEqual(result,200)
         self.assertFalse(device['prefs']['pushChat'] or device['prefs']['pushTask'])
+        trial = dict(user=uid,action='testLunch')
+        self.assertEqual(post(dict(trial,user=admin['id']),'/api/notices')[0],403)
+        second = dict(endpoint='https://example.test/phone')
+        with patch.object(index.portal.notices.MobilePush,'validate',return_value=second):
+            self.assertEqual(post(dict(user=uid,action='subscribeReminders',subscription=second),'/api/notices')[0],200)
+        with patch.object(index.portal.notices,'send',side_effect=['ok','gone']) as sent:
+            code, result = post(trial,'/api/notices')
+            self.assertEqual(code,200)
+            self.assertEqual(result['lunchTest'],dict(total=2,accepted=1,expired=1))
+            self.assertEqual(len(result['devices']),1)
+            self.assertEqual([c.args[2]['tag'] for c in sent.call_args_list],['team-lunch-test']*2)
         prefs = profile['prefs']
         updated = dict(prefs,lunch=dict(enabled=True,push=True,days=[1],slot='morning'))
         clock = datetime(2026,3,2,7,10,tzinfo=timezone.utc)
