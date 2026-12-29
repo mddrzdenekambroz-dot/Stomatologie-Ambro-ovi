@@ -407,8 +407,9 @@ const engine=(()=>{
     if(!Number.isFinite(planned))return fail('Plán zadejte po 30 minutách, nejvýše 24 h.')
     if(!Number.isFinite(extra))return fail('Další pauzu zadejte po 30 minutách.')
     if(!Number.isFinite(ot))return fail('Přesčas zadejte po 30 minutách.')
-    if(!['work','vacation','sick','off','other','holiday','comp'].includes(kind))return fail('Zvolte platný typ dne.')
+    if(!['work','vacation','unpaid','sick','off','other','holiday','comp'].includes(kind))return fail('Zvolte platný typ dne.')
     if(!Number.isFinite(credit))return fail('Započtené hodiny zadejte po 30 minutách, nejvýše 24 h.')
+    if(kind==='unpaid'&&(empty(row.credit)||credit))return fail('Za neplacené volno se započítává 0 hodin.')
     if(kind==='work'&&credit)return fail('Započtené hodiny při práci vycházejí z časů směny. Vymažte ručně zadané hodiny.')
     const periods=[[row.start,row.end],[row.start2,row.end2]]
     const hasTime=periods.some(([a,b])=>!empty(a)||!empty(b))
@@ -445,7 +446,7 @@ const engine=(()=>{
   }
   function summarize(calendarArray,rowsByDate={},book){
     const out={worked:0,active:0,lunch:0,extra:0,planned:0,above:0,ot:0,holiday:0,weekend:0,
-      days:0,vacation:0,sick:0,errors:0,unplanned:0,credited:0,lunchCredit:0,
+      days:0,unpaid:0,vacation:0,sick:0,errors:0,unplanned:0,credited:0,lunchCredit:0,
       vacationHours:0,holidayHours:0,compHours:0,otherHours:0,compDays:0}
     for(const day of calendarArray){
       const row=rowsByDate[day.date]||{},v=calc(row,book)
@@ -458,6 +459,7 @@ const engine=(()=>{
       if(row.kind==='holiday')out.holidayHours+=v.credited
       if(row.kind==='comp'){out.compDays++;out.compHours+=v.credited}
       if(['sick','off','other'].includes(row.kind))out.otherHours+=v.credited
+      if(row.kind==='unpaid')out.unpaid++
       if(row.kind==='sick')out.sick++
     }
     return out
@@ -470,7 +472,7 @@ const engine=(()=>{
 const report=(()=>{
   const to='ucetni@example.invalid',cc='vedeni@example.invalid'
   const clinic='Stomatologie Ambrožovi'
-  const types={holiday:'Svátek',comp:'Náhradní volno',vacation:'Dovolená',sick:'Nemoc',off:'Volno',other:'Jiné'}
+  const types={holiday:'Svátek',comp:'Náhradní volno',vacation:'Dovolená',sick:'Nemoc',off:'Volno',unpaid:'Neplacené volno',other:'Jiné'}
   const crlf='\r\n'
   const clean=x=>String(x??'').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/gu,' ').replace(/\s+/g,' ').trim()
   const slug=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64)
@@ -618,7 +620,7 @@ const report=(()=>{
 const $=id=>document.getElementById(id)
 const esc=v=>String(v??'').replace(/[<>"'&]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const hm=engine.hm
-const kinds={work:'Práce',holiday:'Svátek bez práce',vacation:'Dovolená',comp:'Náhradní volno',sick:'Nemoc',off:'Volno',other:'Jiné'}
+const kinds={work:'Práce',holiday:'Svátek bez práce',vacation:'Dovolená',comp:'Náhradní volno',sick:'Nemoc',off:'Volno',unpaid:'Neplacené volno',other:'Jiné'}
 const dec=minutes=>String(minutes/60).replace('.',',')
 const portal=profileSeed.portal===true,canSend=!portal||profileSeed.canSend===true
 const wNames=['Pondělí','Úterý','Středa','Čtvrtek','Pátek','Sobota','Neděle']
@@ -778,7 +780,7 @@ function finish(){
  $('foot').innerHTML=`<tr><td colspan="3">Celkem započteno</td><td class="grand">${dec(s.credited)} h</td></tr>`
  const data=[['Odpracováno',s.worked],[historical()?'Započtený oběd':'Z toho oběd',s.lunchCredit],['Svátek bez práce',s.holidayHours],['Dovolená',s.vacationHours],['Náhradní volno',s.compHours],['Další započtené volno',s.otherHours],['Práce ve svátek',s.holiday],['Práce o víkendu',s.weekend],['Nad plán',planned?s.above:null],['Vykázaný přesčas',s.ot]]
  $('balance').innerHTML=`<div class="sums">${data.filter(([label,val])=>val||['Odpracováno','Práce ve svátek','Dovolená','Vykázaný přesčas'].includes(label)||label==='Nad plán'&&planned).map(([label,val])=>`<div><span>${label}</span><b>${val==null?'—':dec(val)+' h'}</b></div>`).join('')}</div>
- <p>Dnů práce ${s.days}${s.vacation?' · dovolená '+s.vacation+' d.':''}${s.sick?' · nemoc '+s.sick+' d.':''}${planned?' · plán '+dec(s.planned)+' h':''}${s.extra?' · další pauzy '+dec(s.extra)+' h':''}</p>
+ <p>Dnů práce ${s.days}${s.vacation?' · dovolená '+s.vacation+' d.':''}${s.unpaid?' · neplacené volno '+s.unpaid+' d.':''}${s.sick?' · nemoc '+s.sick+' d.':''}${planned?' · plán '+dec(s.planned)+' h':''}${s.extra?' · další pauzy '+dec(s.extra)+' h':''}</p>
  <p>${s.unplanned?'Pracovních dnů bez plánu · '+s.unplanned+'. ':''}${planned?'Nad plán je orientační součet kladných denních rozdílů. ':''}Práce ve svátek, o víkendu a přesčas jsou už v odpracovaných hodinách.</p>`
  const archive=historical()
  $('entryRules').hidden=archive
@@ -890,6 +892,7 @@ function editDay(d,holiday=false){
   <div class="inputPair">${duration('pause','Další pauza') + duration('ot','Vykázaný přesčas (h:mm)')}</div>
   <small>Oběd 12:00–13:00 a mezeru mezi částmi směny do další pauzy nepřidávejte.</small>
  </div>
+ <small id="asUnpaid" hidden>Za neplacené volno se započítává 0 hodin.</small>
  <div class="stack" id="asAbsence">
   <label>Započtené hodiny<input id="credit" name="credit" type="text" inputmode="decimal" placeholder="Např. 5,5 nebo 5:30" value="${r.credit!==''&&Number.isInteger(r.credit)?dec(r.credit):''}"></label>
   <small>Hodiny zadávejte po 30 minutách. Pro dovolenou a svátek bez práce zadejte počet hodin dle rozvrhu, případně 0.</small>
@@ -907,6 +910,8 @@ function editDay(d,holiday=false){
       if(!item.start2||!item.end2)return fail('Doplňte oba časy druhé části směny.')
     }
     item.pause=Number(v.pause);item.ot=v.ot===''?'':Number(v.ot)
+  }else if(chosen==='unpaid'){
+    item.credit=0
   }else{
     const val=v.credit.trim().replace(',','.')
     if(!val)item.credit=''
@@ -929,7 +934,8 @@ function editDay(d,holiday=false){
     btn.onclick=()=>sync(btn.dataset.kind)
   }
   $('asWork').hidden=id!=='work'
-  $('asAbsence').hidden=id==='work'
+  $('asAbsence').hidden=id==='work'||id==='unpaid'
+  $('asUnpaid').hidden=id!=='unpaid'
   $('dayError').textContent=''
  }
  const toggle=()=>$('second').hidden=!$('act').elements.split.checked

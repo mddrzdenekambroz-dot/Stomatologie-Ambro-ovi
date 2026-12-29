@@ -40,7 +40,7 @@ class AttendanceReminderTest(unittest.TestCase):
     def test_draft_scoped_to_account_and_day(self):
         work = dict(start='08:30', end='12:00')
         complete = [work, dict(work, start2='13:00', end2='16:00'), dict(kind='vacation', credit=0),
-                    dict(plan=0), dict(plan='0'), *[dict(kind=k) for k in ('sick', 'off', 'other', 'comp')]]
+                    dict(kind='unpaid', credit=0, plan=480), dict(plan=0), dict(plan='0'), *[dict(kind=k) for k in ('sick', 'off', 'other', 'comp')]]
         for row in complete:
             with self.subTest(row=row):
                 self.book['rows'][DAY.isoformat()] = row
@@ -48,6 +48,7 @@ class AttendanceReminderTest(unittest.TestCase):
                 self.assertTrue(needed(self.app, 8, DAY))
                 self.assertTrue(needed(self.app, 7, date(2026, 12, 17)))
         for row in (None, '', {}, dict(plan=480), dict(plan=''), dict(kind='vacation'),
+                    dict(kind='unpaid', credit=480), dict(kind='unpaid'),
                     dict(start='08:30'), dict(work, start='08:15'), dict(work, end='08:00'),
                     dict(work, start2='13:00'), dict(work, start2='11:00', end2='14:00'),
                     dict(work, pause=300), dict(work, ot=300), dict(kind='holiday', credit=480)):

@@ -39,7 +39,8 @@ def _complete(row):
     kind = row.get('kind') or 'work'
     times = [row.get(k) for k in ('start', 'end', 'start2', 'end2')]
     if kind != 'work':
-        return (kind in ('vacation', 'sick', 'off', 'other', 'comp')
+        return (kind in ('vacation', 'sick', 'off', 'other', 'comp', 'unpaid')
+                and (kind != 'unpaid' or row.get('credit') not in (None, '') and credit == 0)
                 and (kind != 'vacation' or row.get('credit') not in (None, ''))
                 and not (any(times) or pause or ot))
     if credit:

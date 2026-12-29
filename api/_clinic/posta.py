@@ -96,14 +96,16 @@ def _verify_hours(table, body, year, month):
         totals[13] += plan or 0
         status = row[6]
         if status != 'Práce':
-            check(status in (*absence, 'Bez zápisu') and not any(row[7:13]+row[14:20]+[row[23]])
+            check(status in (*absence, 'Bez zápisu', 'Neplacené volno') and not any(row[7:13]+row[14:20]+[row[23]])
                   and row[21] == status, HALF_HOUR)
             check(status != 'Svátek' or holiday, HALF_HOUR)
             check(status not in ('Dovolená','Svátek') or row[22] or status == 'Svátek' and row[20] == 'Bez zápisu',
                   'Doplňte hodiny dovolené nebo svátku.')
             for col in range(24,28):
                 check(row[col] == (row[22] if col == absence.get(status) else ''), HALF_HOUR)
-            if row[22]:
+            if status == 'Neplacené volno':
+                check(row[22] == _decimal(0), 'Za neplacené volno se započítává 0 hodin.')
+            elif row[22]:
                 check(status in absence, HALF_HOUR)
                 hours = _minutes(row[22], decimal=True)
                 totals[22] += hours
