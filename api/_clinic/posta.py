@@ -17,6 +17,7 @@ import ssl
 import threading
 import unicodedata
 import attendance_pdf
+from auth import _email as account_email
 from datetime import date
 from shared_shifts import holidays
 from email.message import EmailMessage
@@ -281,9 +282,18 @@ def summary(app, month):
 
 
 @contextmanager
-def envelope(cfg):
+def envelope(cfg, *, employee_email=None):
     check(cfg.get('smtp_host'), 'Chybí nastavení SMTP nebo heslo aplikace.', 503)
-    pair = recipients(cfg)
+    addresses = recipients(cfg)
+    # Envelope-only recipient: never include a private account address in MIME headers.
+    if employee_email is not None:
+        try:
+            address = account_email(employee_email)
+        except ValueError:
+            raise Problem('Zkontrolujte e-mail ve svém profilu. Výkaz nebyl odeslán.') from None
+        check(not address.lower().endswith('.invalid'), 'Zkontrolujte e-mail ve svém profilu. Výkaz nebyl odeslán.')
+        if address.lower() not in {a.lower() for a in addresses}:
+            addresses += (address,)
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     smtp = None
@@ -300,10 +310,10 @@ def envelope(cfg):
         smtp.ehlo()
         smtp.login(cfg['login'], cfg['password'])
         check(smtp.mail(cfg['sender'])[0] == 250, UNAVAILABLE, 502)
-        for address in pair:
+        for address in addresses:
             if smtp.rcpt(address)[0] not in (250, 251):
                 smtp.rset()
-                raise Problem('Server nepřijal obě adresy. Výkaz nebyl odeslán.', 502)
+                raise Problem('Server nepřijal všechny adresy. Výkaz nebyl odeslán.', 502)
         yield smtp
     except smtplib.SMTPAuthenticationError:
         raise Problem('Poštovní server odmítl přihlášení. Zkontrolujte účet a heslo aplikace.', 502) from None
@@ -344,8 +354,8 @@ def message(cfg, p):
     return msg
 
 
-def deliver(app, token, p):
-    """Do not issue DATA until the SMTP server has accepted BOTH recipients."""
+def deliver(app, token, p, *, employee_email):
+    """Do not issue DATA until the SMTP server has accepted all recipients."""
     cfg = app.cfg
     check(cfg.get('smtp_host'), 'Přímé odesílání není nastavené.', 503)
     digest = lambda s: hmac.new(app.secret, s.encode(), 'sha256').hexdigest()
@@ -363,7 +373,8 @@ def deliver(app, token, p):
         check(attempts < 10, 'Byl dosažen hodinový limit výkazů. Obraťte se na správce.', 429)
         msg = message(cfg, p)
         wire = msg.as_bytes()
-        with envelope(cfg) as smtp:
+        check(employee_email, 'Doplňte e-mail ve svém profilu. Výkaz nebyl odeslán.')
+        with envelope(cfg, employee_email=employee_email) as smtp:
             # A crash or lost response after DATA requires manual review, never blind retries.
             db.execute("INSERT INTO reports VALUES (?,?,?,?,'pending',CURRENT_TIMESTAMP)",
                        (receipt, stamp, employee, str(msg['Message-ID'])))

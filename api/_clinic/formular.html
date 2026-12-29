@@ -811,7 +811,7 @@ function finish(){
  $('previousRules').hidden=!archive&&!oldWeek&&(!book.legacyDraft||!!book.sent)
  $('correctMonth').hidden=!archive
  $('previousText').textContent=archive?'Původní odeslaný výkaz je jen ke čtení. '+(book.creditLunch?'Oběd byl započten zvlášť.':'Oběd byl odečten.'):(book.legacyDraft?'Zkontrolujte starší zápisy a plán podle nových pravidel včetně oběda. Časy mimo půlhodiny opravte ručně. ':'')+(oldWeek?'Původní plán obsahuje čtvrthodiny. V Možnostech upravte plán týdne, aby se přenášel do dalších měsíců.':'')
- $('sendNote').textContent=book.sent?'Poštovní server přijal zprávu pro oba příjemce · '+book.sent+' · '+book.id:LOCAL_SEND?'Po potvrzení odešle server výkaz s přílohou PDF na obě adresy.':'Stáhněte si koncept e-mailu s přílohou PDF a potvrďte odeslání v poštovní aplikaci.'
+ $('sendNote').textContent=book.sent?'Poštovní server přijal výkaz · '+book.sent+' · '+book.id:LOCAL_SEND?'Kopii výkazu s PDF dostanete také na e-mail ve svém profilu.':'Stáhněte si koncept e-mailu s přílohou PDF a potvrďte odeslání v poštovní aplikaci.'
 }
 function draw(){
  const visible=cal.filter(d=>!d.weekend||$('weekends').checked||!valueAt(d).blank)
@@ -1270,25 +1270,29 @@ $('source').onchange=async e=>{
  }catch{toast('Záloha není platná nebo patří jinému zaměstnanci.')}
 }
 $('csv').onclick=()=>{if(valid()){const r=report.make(formData());download(r.filename+'.csv',r.csv,'text/csv;charset=utf-8')}}
-$('route').innerHTML=`<b>Komu</b> ${report.to} &nbsp; · &nbsp; <b>Kopie</b> ${report.cc}`
+const employeeEmail=LOCAL_SEND&&profileSeed.employeeEmail
+const copyInfo=employeeEmail?([report.to,report.cc].some(a=>a.toLowerCase()===employeeEmail.toLowerCase())
+ ? 'Váš e-mail už je mezi příjemci.'
+ : '<b>Vaše skrytá kopie</b> '+esc(employeeEmail)):''
+$('route').innerHTML=`<b>Komu</b> ${report.to} &nbsp; · &nbsp; <b>Kopie</b> ${report.cc}${copyInfo?'<br>'+copyInfo:''}`
 function review(){
  if(!canSend||!valid(true))return
  const obj=report.make(formData()),s=summary
  const missing=cal.filter(d=>!d.weekend&&!d.holiday&&engine.calc(rows[d.date]).blank).length
  const future=cal.filter(d=>d.date>engine.today()&&engine.calc(rows[d.date]).worked>0).length
  const draftButton=`<button type="button" id="draft" class="${LOCAL_SEND?'':'primary'}">Stáhnout e-mail s PDF</button>`
- const cta=LOCAL_SEND?'<button id="sendNow" type="button" class="primary">Odeslat na obě adresy</button>':draftButton
+ const cta=LOCAL_SEND?'<button id="sendNow" type="button" class="primary">Odeslat výkaz s PDF</button>':draftButton
  const manual=obj.mailto.length<=1900?`<a class="action" id="email" href="${esc(obj.mailto)}">Otevřít e-mail bez přílohy</a>`:''
- const note=LOCAL_SEND?(book.sent?'Tuto verzi už přijal poštovní server.':'Po potvrzení odešle server zprávu s přílohou PDF účetní a kopii majiteli.'):'Stažený koncept EML obsahuje celý výkaz v textu i v příloze PDF. Otevřete jej v poštovní aplikaci, zkontrolujte obě adresy a potvrďte odeslání.'
+ const note=LOCAL_SEND?(book.sent?'Tuto verzi už přijal poštovní server.':'Výkaz s PDF dostanete vy, účetní i vedení kliniky.'):'Stažený koncept EML obsahuje celý výkaz v textu i v příloze PDF. Otevřete jej v poštovní aplikaci, zkontrolujte obě adresy a potvrďte odeslání.'
  dialog('Kontrola před odesláním',`<div class="stack review" style="margin-top:14px">
   <div><b>${esc(obj.name)} · ${monthName(month)}</b><p>Celkem započteno ${dec(s.credited)} h · práce ${dec(s.worked)} h (z toho oběd ${dec(s.lunchCredit)} h) · práce ve svátek ${dec(s.holiday)} h · vykázaný přesčas ${dec(s.ot)} h</p></div>
-  <div class="recip"><b>Komu</b> ${report.to}<br><b>Kopie</b> ${report.cc}<br><b>ID</b> ${esc(book.id)}</div>
+  <div class="recip"><b>Komu</b> ${report.to}<br><b>Kopie</b> ${report.cc}${copyInfo?'<br>'+copyInfo:''}<br><b>ID</b> ${esc(book.id)}</div>
   ${missing||future||s.unplanned?`<div class="note">${missing?'Pracovních dnů bez zápisu · '+missing+'. ':''}${future?'Dny s budoucí směnou · '+future+'. ':''}${s.unplanned?'Pracovních dnů bez plánu · '+s.unplanned+'. ':''}Ověřte úplnost výkazu.</div>`:''}
   <details><summary>Celý text výkazu</summary><textarea readonly aria-label="Plný text" id="fullMsg">${esc(obj.body)}</textarea></details>
   <p id="deliveryResult" role="status" class="note">${note}</p>
   <div class="row" id="emailActions"><button type="button" id="back">Upravit</button>${cta}</div>
   <details><summary>Další možnosti odeslání a stažení</summary>
-   <p class="hint" style="padding:0">${LOCAL_SEND?'Ručně odeslaný e-mail se do přehledu v portálu nezapíše. ':''}Pokud se koncept otevře jen pro čtení, stáhněte PDF a připojte ho ručně k nové zprávě. ${manual?'Odkaz na e-mail předvyplní adresy a souhrn, přílohu musíte přidat sami.':''}</p>
+   <p class="hint" style="padding:0">${LOCAL_SEND?'Při ručním odeslání si kopii přidejte sami. E-mail se do přehledu v portálu nezapíše. ':''}Pokud se koncept otevře jen pro čtení, stáhněte PDF a připojte ho ručně k nové zprávě. ${manual?'Odkaz na e-mail předvyplní adresy a souhrn, přílohu musíte přidat sami.':''}</p>
    <div class="row">${LOCAL_SEND?draftButton:''}<button type="button" id="getPDF">Stáhnout PDF</button>${manual}</div>
    <div class="row"><button type="button" id="clip">Kopírovat výkaz</button><button type="button" id="getCSV">Stáhnout CSV zvlášť</button></div>
   </details>
@@ -1336,7 +1340,7 @@ function review(){
     sending=true
     const target=$('deliveryResult'),{name,month,reportId,body,csv}=obj
     $('modal').querySelectorAll('button').forEach(b=>b.disabled=true)
-    target.textContent='Čekám na přijetí obou adres poštovním serverem…'
+    target.textContent='Čekám na potvrzení poštovního serveru…'
     try{
      const res=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json','X-Clinic-Proof':document.querySelector('meta[name=clinic-proof]')?.content||''},cache:'no-store',credentials:portal?'same-origin':'omit',redirect:'error',body:JSON.stringify({name,month,reportId,body,csv})})
      if(portal&&res.status===401)return leave()
@@ -1346,7 +1350,7 @@ function review(){
       book.rules=engine.rules;book.creditLunch=true
       book.sent=new Date().toLocaleString('cs-CZ',{timeZone:'Europe/Prague'})
       if(portal)dirty=true;finishMonth();saveState();finish()
-      target.textContent='Poštovní server přijal zprávu s přílohou PDF pro účetní i kopii pro majitele. To ještě nezaručuje doručení do schránek. ID '+book.id
+      target.textContent='Poštovní server přijal výkaz s PDF pro všechny příjemce. To ještě nezaručuje doručení do schránek. ID '+book.id
       $('back').textContent='Zavřít'
      }else target.textContent=reply.error||'Přijetí zprávy není potvrzené. Ověřte stav u správce.'
     }catch{target.textContent='Přijetí zprávy není potvrzené. Před dalším odesláním ověřte stav u správce.'}

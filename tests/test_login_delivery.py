@@ -148,3 +148,37 @@ class LoginDeliveryTests(unittest.TestCase):
         self.unsigned(dict(self.credentials, code=self.code), 429)
         self.smtp.data.assert_called_once()
         self.assertEqual(self.persisted()[1], 1)
+
+    def test_attendance_copy_is_private_and_sent_once(self):
+        html = self.request('/dochazka.html')[1]
+        self.assertIn(b'"employeeEmail":"test@example.test"', html)
+        data = dict(name=self.person['name'], month='2026-12', reportId='202612-0123456789ABCDEF',
+                    body='Test', csv='Test')
+        path = '/dochazka.html'
+        self.request(path, json.dumps(dict(data, employeeEmail='other@example.test')).encode(), expected=400)
+        self.factory.assert_not_called()
+        posta = index.portal.posta
+        with patch.object(posta, 'validate'), patch.object(posta.attendance_pdf, 'render', return_value=b'%PDF-1.4\n%%EOF'):
+            for _ in range(2):
+                self.request(path, json.dumps(data).encode())
+        self.assertEqual([c.args[0] for c in self.smtp.rcpt.call_args_list],
+                         ['payroll@example.test', 'office@example.test', self.person['email']])
+        self.smtp.data.assert_called_once()
+        self.assertNotIn(self.person['email'].encode(), self.smtp.data.call_args.args[0])
+        self.assertIsNone(self.message['Bcc'])
+        self.assertEqual(next(self.message.iter_attachments()).get_content_type(), 'application/pdf')
+
+    def test_attendance_duplicate_or_refused_recipient(self):
+        posta = index.portal.posta
+        cfg = posta.gmail_config(index.os.environ)
+        for key in ('to', 'cc'):
+            self.smtp.reset_mock()
+            with posta.envelope(cfg, employee_email=cfg[key].upper()):
+                pass
+            self.assertEqual(self.smtp.rcpt.call_count, 2)
+        self.smtp.rcpt.side_effect = [(250, b'ok'), (250, b'ok'), (550, b'no')]
+        with self.assertRaises(posta.Problem):
+            with posta.envelope(cfg, employee_email=self.person['email']):
+                self.fail('Employee address was refused')
+        self.smtp.rset.assert_called_once()
+        self.smtp.data.assert_not_called()

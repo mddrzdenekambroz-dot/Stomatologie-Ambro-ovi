@@ -750,6 +750,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 if not can_send:
                     src=src.replace(posta.TO,'').replace(posta.COPY,'')
                 elif app.cfg.get('smtp_host'):
+                    person['employeeEmail']=user['email']
                     to,cc=posta.recipients(app.cfg)
                     src=src.replace(posta.TO,to).replace(posta.COPY,cc)
                 src=src.replace(FLAG,'const LOCAL_SEND=true;' if app.cfg.get('smtp_host') and can_send else FLAG,1)
@@ -812,7 +813,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 self.limit('report:'+str(uid),15)
                 require(auth.user(token)==user)
                 posta.prepare(app)
-                posta.deliver(app,'ucet-'+str(uid),data)
+                posta.deliver(app,'ucet-'+str(uid),data,employee_email=user['email'])
                 return self.reply({'ok':True,'reportId':data['reportId']})
         raise RequestError(404,'Stránka nebyla nalezena.')
     def do_GET(self):
