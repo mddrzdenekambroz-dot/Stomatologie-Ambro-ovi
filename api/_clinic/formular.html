@@ -305,6 +305,14 @@ header{padding:10px 0}
 @media(max-width:570px){header .brand img{width:152px!important}}
 @media print{body{background:#fff}}
 
+#modal .weekGrid{display:grid;grid-template-columns:1.15fr repeat(3,minmax(0,1fr));gap:7px 10px;align-items:center;font-size:13px}
+#modal .weekGrid :is(input,select){min-width:0;width:100%;padding:7px;height:36px;font-size:14px;font-variant-numeric:tabular-nums}
+#modal .weekGrid select:disabled{opacity:1;color:#75582b;background:#f7f4ef;appearance:none}
+@media(max-width:500px){
+ #modal .weekGrid{gap:6px 4px;font-size:12px}
+ #modal .weekGrid :is(input,select){padding:3px;font-size:13px}
+ #modal .weekGrid input::-webkit-calendar-picker-indicator{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -805,8 +813,8 @@ function showMonth(m){
  month=validMonth(m)?m:ordinal();cal=engine.calendar(month)
  if(!store.months[month]){
    const fresh={}
-   if(store.weekly&&validWeek(store.weekly))applyWeekly(fresh,store.weekly)
-   store.months[month]={id:newId(),rows:fresh,weekPlan:store.weekly,rules:engine.rules,creditLunch:true}
+   if(store.weekly&&validWeek(store.weekly))applyWeekly(fresh,store.weekly,store.weekTimes)
+   store.months[month]={id:newId(),rows:fresh,weekPlan:store.weekly,weekTimes:store.weekTimes,rules:engine.rules,creditLunch:true}
  }
  book=store.months[month];rows=book.rows
  if(!historical()&&book.rules!==engine.rules&&Object.keys(rows).length)book.legacyDraft=true
@@ -1005,43 +1013,100 @@ window.addEventListener('beforeunload',e=>{if(!exiting&&(sending||dirty&&!saving
 
 
 const validWeek=week=>Array.isArray(week)&&week.length===7&&week.every(v=>v===''||Number.isInteger(v)&&v>=0&&v<=1440&&v%30===0)
-function applyWeekly(target,week){
+function validTimes(times,week){
+ return validWeek(week)&&Array.isArray(times)&&times.length===7&&times.every((t,i)=>{
+   if(t===null)return true
+   if(!t||typeof t.start!=='string'||typeof t.end!=='string'||!t.start||!t.end)return false
+   const c=engine.calc({start:t.start,end:t.end})
+   return !c.error&&c.worked===week[i]
+ })
+}
+function applyWeekly(target,week,times){
+ const fill=validTimes(times,week)
  for(const d of cal){
-  const n=week[d.weekday-1]
-  const row=target[d.date]||={}
-  row.plan=d.holiday?0:n
+   const i=d.weekday-1,row=target[d.date]||={}
+   row.plan=d.holiday?0:week[i]
+   if(!fill||!times[i]||d.holiday||!work(row)||row.split||!engine.calc(row).blank)continue
+   row.start=times[i].start
+   row.end=times[i].end
  }
 }
 $('setup').onclick=()=>{
- const week=validWeek(book.weekPlan)?book.weekPlan:store.weekly||Array(7).fill('')
- form('Plán pracovní doby',`<p>Zadejte délku směn včetně oběda. Změní se pouze plán. Zapsané časy a absence zůstanou beze změny.</p>
- <div class="fields">${wNames.map((day,i)=>`<label>${day}<select name="d${i}">${durations('plan',week[i])}</select></label>`).join('')}</div>
- <div class="row"><button id="week40" type="button">Po–Pá po 8 h</button><button type="button" id="weekEmpty">Bez plánu</button></div>
+ const local=validWeek(book.weekPlan)
+ const week=local?book.weekPlan:store.weekly||Array(7).fill('')
+ const saved=local?book.weekTimes:store.weekTimes
+ const times=validTimes(saved,week)?saved:[]
+ const field=(i,key,title)=>`<input type="text" name="${key}${i}" inputmode="numeric" list="weekHours" autocomplete="off" maxlength="5" placeholder="hh:mm" aria-label="${title} · ${wNames[i]}" value="${esc(times[i]?.[key]||'')}">`
+ form('Plán pracovní doby',`<p>Zadejte časy po půlhodině, například 730 pro 7:30. Délka se spočítá včetně oběda. Bez časů můžete zadat jen délku.</p>
+ <datalist id="weekHours">${Array.from({length:48},(_,i)=>`<option value="${pad(Math.floor(i/2))}:${i%2?'30':'00'}"></option>`).join('')}</datalist>
+ <div class="weekGrid"><b>Den</b><b>Od</b><b>Do</b><b>Délka</b>
+ ${wNames.map((day,i)=>`<span>${day}</span>${field(i,'start','Od')}${field(i,'end','Do')}<select name="d${i}" aria-label="Délka · ${day}">${durations('plan',week[i])}</select>`).join('')}</div>
+ <div class="bad" role="alert" id="weekError" hidden></div>
+ <div class="row"><button id="week40" type="button">Po–Pá 8:00–16:00</button><button type="button" id="weekEmpty">Bez plánu</button></div>
  <label class="inline"><input name="current" type="checkbox" checked> Použít pro aktuální měsíc (${monthName(month)})</label>
  <label class="inline"><input name="repeat" type="checkbox" ${store.weekly?'checked':''}> Použít při otevření dalších nových měsíců</label>
- <div class="note">Prázdný plán se nevyhodnotí. Nula označuje den bez plánované práce. U svátků se předvyplní nula. Odchylky upravte v denním řádku.</div>`,'Použít plán',v=>{
-   const w=wNames.map((_,i)=>v['d'+i]===''?'':Number(v['d'+i]))
-   if(!validWeek(w))return toast('Upravte starší hodnoty plánu na celé půlhodiny.')
+ <div class="note">Časy se doplní do prázdných dnů kromě svátků a započítají se do výkazu. Před odesláním je zkontrolujte. Zapsané směny a absence zůstanou zachované.</div>`,'Použít plán',v=>{
    if(!v.current&&!v.repeat)return
+   const w=[],slots=[]
+   for(let i=0;i<7;i++){
+     const {start,end,error}=sync(i)
+     if(error){
+       $('weekError').textContent=wNames[i]+' – '+error
+       $('weekError').hidden=false
+       fields[(!start?'start':'end')+i].focus()
+       return
+     }
+     slots.push(start?{start,end}:null)
+     const value=fields['d'+i].value
+     w.push(value===''?'':Number(value))
+   }
+   if(!validWeek(w))return toast('Upravte starší hodnoty plánu na celé půlhodiny.')
    const empty=w.every(x=>x==='')
    store.weekly=v.repeat&&!empty?w:null
+   store.weekTimes=store.weekly?slots:null
    if(v.current){
      if(empty){for(const row of Object.values(rows))row.plan=''}
-     else applyWeekly(rows,w)
+     else applyWeekly(rows,w,slots)
      book.weekPlan=w
+     book.weekTimes=slots
      mark()
    }else{
      dirty=true;saveState()
    }
    close();draw()
  })
- const planForm=$('act')
- planForm.onchange=()=>{
-   planForm.querySelector('[type=submit]').disabled=!planForm.elements.current.checked&&!planForm.elements.repeat.checked
+ const planForm=$('act'),fields=planForm.elements
+ function sync(i){
+   const start=normalizeTime(fields['start'+i].value),end=normalizeTime(fields['end'+i].value)
+   const duration=fields['d'+i],c=engine.calc({start,end})
+   const active=!!(start||end)
+   if(active)duration.value=c.error?'':String(c.worked)
+   else if(duration.disabled)duration.value=''
+   duration.disabled=active
+   return {start,end,error:c.error}
  }
- $('week40').onclick=()=>wNames.forEach((_,i)=>$('act').elements['d'+i].value=i<5?'480':'0')
- $('weekEmpty').onclick=()=>wNames.forEach((_,i)=>$('act').elements['d'+i].value='')
+ planForm.oninput=e=>{
+   $('weekError').hidden=true
+   if(e.target.type==='text')sync(Number(e.target.name.slice(-1)))
+ }
+ planForm.onchange=e=>{
+   if(e.target.type==='text')e.target.value=normalizeTime(e.target.value)
+   planForm.querySelector('[type=submit]').disabled=!fields.current.checked&&!fields.repeat.checked
+ }
+ function preset(full){
+   $('weekError').hidden=true
+   wNames.forEach((_,i)=>{
+     fields['start'+i].value=full&&i<5?'08:00':''
+     fields['end'+i].value=full&&i<5?'16:00':''
+     sync(i)
+     if(!full||i>=5)fields['d'+i].value=full?'0':''
+   })
+ }
+ wNames.forEach((_,i)=>sync(i))
+ $('week40').onclick=()=>preset(true)
+ $('weekEmpty').onclick=()=>preset(false)
 }
+
 $('copy').onclick=()=>{
  const filled=cal.filter(d=>{const c=engine.calc(rows[d.date]);return !c.error&&c.worked>0})
  if(!filled.length)return toast('Nejprve vyplňte jednu směnu.')
@@ -1068,7 +1133,7 @@ $('clear').onclick=()=>{
 }
 $('archive').onclick=()=>{
  const file=report.make(formData()).filename
- download(file+'.json',JSON.stringify({type:'ambroz-month-v1',person:profileSeed.id,...formData(),weekly:store.weekly}),'application/json')
+ download(file+'.json',JSON.stringify({type:'ambroz-month-v1',person:profileSeed.id,...formData(),weekly:store.weekly,weekTimes:store.weekTimes,weekPlan:book.weekPlan,monthTimes:book.weekTimes}),'application/json')
  finishMonth();toast('Záloha tohoto měsíce obsahuje osobní údaje. Uchovejte ji v soukromí.')
 }
 $('restore').onclick=()=>$('source').click()
@@ -1089,9 +1154,12 @@ $('source').onchange=async e=>{
   if(!confirm('Nahradit výkaz za '+monthName(a.month)+' ze zálohy pro '+checkInput(a.name,80)+'?'))return
   if(!profileSeed.name&&store.name&&a.name!==store.name)throw Error()
   store.name=profileSeed.name||checkInput(a.name,80);store.role=profileSeed.role||checkInput(a.role,60)
-  if(validWeek(a.weekly))store.weekly=a.weekly
+  if(validWeek(a.weekly)){
+    store.weekly=a.weekly
+    store.weekTimes=validTimes(a.weekTimes,a.weekly)?a.weekTimes:null
+  }
   const id=typeof a.reportId==='string'&&new RegExp('^'+a.month.replace('-','')+'-[A-F0-9]{16}$').test(a.reportId)?a.reportId:a.month.replace('-','')+newId().slice(6)
-  store.months[a.month]={rows:entries,creditLunch:a.creditLunch===true,id,rules:a.rules===engine.rules?engine.rules:'original',sent:typeof a.sent==='string'?checkInput(a.sent,50):''}
+  store.months[a.month]={rows:entries,weekPlan:validWeek(a.weekPlan)?a.weekPlan:null,weekTimes:validTimes(a.monthTimes,a.weekPlan)?a.monthTimes:null,creditLunch:a.creditLunch===true,id,rules:a.rules===engine.rules?engine.rules:'original',sent:typeof a.sent==='string'?checkInput(a.sent,50):''}
   pending.add(a.month);dirty=true;showMonth(a.month)
  }catch{toast('Záloha není platná nebo patří jinému zaměstnanci.')}
 }

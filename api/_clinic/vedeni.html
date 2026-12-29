@@ -1364,7 +1364,7 @@ const shifts=(()=>{
  const plus=n=>(n>0?'+':'')+worth(n)
  function choose(k){
   if(!keys().includes(k))return
-  db.shiftChoice=k;selectMode(6);chair='';smsFilter='';save('Rozvrh pro šest křesel · '+name())
+  db.shiftChoice=k;selectMode(6);chair='';save('Rozvrh pro šest křesel · '+name())
  }
  function picker(){
   return `<div class="shiftpick">${keys().map(k=>`<button class="btn sm ${key()===k?'primary':''}" aria-pressed="${key()===k}" ${clinicListener("click",function(event){shifts.choose(k)})}>${labels[k]}</button>`).join('')}</div>`
@@ -2076,14 +2076,14 @@ function download(filename,string,mime='text/plain;charset=utf-8'){
 function opt(v,title,sel){return `<option value="${esc(v)}" ${String(v)===String(sel)?'selected':''}>${esc(title)}</option>`}
 function staffLabel(s){return s.name+' · '+s.role+(s.archived?' · Neaktivní':'')}
 const pages=[
- ['Klinika',['home','Přehled','layout-dashboard','Přehled kliniky'],['agenda','Program ordinací','calendar-days','Program ordinací','Sdílená recepce · přestávka na oběd 12:00–13:00.'],['shifts','Směny 2028','calendar-range','Směny pro šest křesel','Od 1. června 2028 · pauza 12:00–13:00 na celé klinice.'],['crew','Obsazení 2028','users','Obsazení týmu 2028','Šest křesel · návrh směn pro Stomatologii Ambrožovi'],['sms','SMS centrum','message-square-text','SMS centrum','Vyzkoušejte si přípravu připomínek a reakce pacientů. Zprávy se neodesílají.'],['tasks','Provozní úkoly','list-checks','Provozní úkoly','Společný přehled provozu a termínů. Osobní úkoly kolegům zadáte v Úkolníčku.']],
+ ['Klinika',['home','Přehled','layout-dashboard','Přehled kliniky'],['agenda','Program ordinací','calendar-days','Program ordinací','Sdílená recepce · přestávka na oběd 12:00–13:00.'],['shifts','Směny 2028','calendar-range','Směny pro šest křesel','Od 1. června 2028 · pauza 12:00–13:00 na celé klinice.'],['crew','Obsazení 2028','users','Obsazení týmu 2028','Šest křesel · návrh směn pro Stomatologii Ambrožovi'],['tasks','Provozní úkoly','list-checks','Provozní úkoly','Společný přehled provozu a termínů. Osobní úkoly kolegům zadáte v Úkolníčku.']],
  ['Tým',['staff','Zaměstnanci','users','Zaměstnanci','Aktivní a neaktivní zaměstnanci kliniky.'],['hrtemplates','Vzory dokumentů','download','Vzory zaměstnaneckých dokumentů','Prázdné editovatelné vzory pro personální agendu.'],['sheets','Měsíční výkazy','calendar-check','Výkazy docházky','Měsíční formuláře pro zaměstnance a mzdovou účetní.'],['attendance','Docházka','clock-3','Docházka','Příchody, odchody a přestávky členů týmu.'],['leave','Dovolené','tree-palm','Dovolené','Žádosti a plánování nepřítomnosti v týmu.']],
  ['Provoz',['stock','Sklad','package','Sklad','Stav materiálu, minimální zásoby a doplňování.'],['devices','Přístroje a revize','stethoscope','Přístroje a revize','Termíny kontrol a servisní historie vybavení.']],
  ['Vedení',['economy','Ekonomika','chart-no-axes-combined','Ekonomický simulátor','Ukázková data pro srovnání provozu dvou a šesti křesel.'],['project','Rozšíření 2028','building-2','Rozšíření kliniky','Dvě křesla pro každý obor a jedna centrální recepce. Plánované otevření 1. června 2028.']]
 ]
 const flat=pages.flatMap(g=>g.slice(1)), key='ambroz360.prototype.v1'
 let db,page='home',day=hours.nextOpen(today()),memOnly=false
-function seed(){return {mode:2,team:portalInfo.team||team.seed(),ops:ops.seed(),econ:econ.seed(),tasks:taskSeed(),visits:{},template:'Dobrý den, připomínáme návštěvu ve Stomatologii Ambrožovi dne {datum} v {čas}. Potvrďte prosím termín nebo požádejte o změnu. Děkujeme.'}}
+function seed(){return {mode:2,team:portalInfo.team||team.seed(),ops:ops.seed(),econ:econ.seed(),tasks:taskSeed(),visits:{}}}
 // A fresh tab identifier per document. No drafts, keystrokes or device identifiers.
 const teamPresence=(()=>{
  const empty=()=>({online:[],typing:{},available:false})
@@ -2301,7 +2301,7 @@ function save(msg){persist();closeModal();render();if(msg||memOnly)toast(memOnly
 const viewDates={2:day,6:'2028-06-01'}
 function selectMode(n){
  if(db.mode===n)return
- viewDates[db.mode]=day;day=viewDates[n];db.mode=n;chair='';smsFilter='';persist()
+ viewDates[db.mode]=day;day=viewDates[n];db.mode=n;chair='';persist()
 }
 function go(p){if(p==='shifts'||p==='crew')selectMode(6);closeModal();toggleSide(false);page=p;render();window.scrollTo(0,0)}
 function toggleSide(on){document.body.classList.toggle('open',on);$('rail').inert=!on&&innerWidth<=1060}
@@ -2319,15 +2319,15 @@ function alerts(){
  add(team.pending(),'tree-palm','Dovolené ke schválení',()=>{go('leave');team.filterLeave('pending')})
  add(ops.low().length,'package','Na minimu nebo pod ním',()=>{ops.show('stock','low')})
  add(ops.due().length,'stethoscope','Revize do 30 dnů a po termínu',()=>{ops.show('devices','due')})
- add(activeVisits().filter(x=>x.status==='change').length,'message-square-text','Žádosti o změnu na '+shortDate(day),()=>{smsFilter='change';go('sms')})
+ add(activeVisits().filter(x=>x.status==='change').length,'message-square-text','Žádosti o změnu na '+shortDate(day),()=>{chair='';go('agenda')})
  if(clinicStock.hits())items.push(['bell','Cenová upozornění ('+clinicStock.hits()+')',()=>{go('stock');clinicStock.overview()}])
  return items
 }
 function notifications(){let a=alerts();modal('Upozornění',a.length?quick(a):'<div class="empty">Vše je vyřízeno.</div>')}
 function info(){
  modal('AMBROŽ 360°',`<div class="stack"><p><b>Stomatologie Ambrožovi · Mohelnice</b><br>Portál 2.1 pro vedení kliniky</p>
- <div class="note">Do modelového programu zadávejte pouze smyšlená data. Samostatné výkazy pro zaměstnance najdete v sekci Měsíční výkazy. Obsazení týmu v plánu na rok 2028 vedete samostatně. Přihlášení a oprávnění spravujete na portálu kliniky. Napojení na Hobosoft není aktivní. SMS a objednávky se nikam neodesílají.</div>
- <div><h3>Jak si vyzkoušet provoz</h3><p class="muted small" style="margin-top:7px">Přepínač křesel mění program, SMS a ekonomický model. Pro šest křesel vybíráte v části Směny 2028 i vlastní časy. Volba směn platí pro program a ekonomiku. Evidence zaměstnanců, docházka a dovolené zůstávají stejné v obou režimech. Při objednávání je vyhrazená pauza na oběd od 12 do 13 hodin. O víkendech a českých svátcích počítáme se zavřenou ordinací. Graf vychází z cen v programu, nikoli z přijatých plateb. Simulátor počítá samostatně podle vašich předpokladů.</p></div>
+ <div class="note">Do modelového programu zadávejte pouze smyšlená data. Samostatné výkazy pro zaměstnance najdete v sekci Měsíční výkazy. Obsazení týmu v plánu na rok 2028 vedete samostatně. Přihlášení a oprávnění spravujete na portálu kliniky. Napojení na Hobosoft není aktivní. Objednávky se nikam neodesílají.</div>
+ <div><h3>Jak si vyzkoušet provoz</h3><p class="muted small" style="margin-top:7px">Přepínač křesel mění program a ekonomický model. Pro šest křesel vybíráte v části Směny 2028 i vlastní časy. Volba směn platí pro program a ekonomiku. Evidence zaměstnanců, docházka a dovolené zůstávají stejné v obou režimech. Při objednávání je vyhrazená pauza na oběd od 12 do 13 hodin. O víkendech a českých svátcích počítáme se zavřenou ordinací. Graf vychází z cen v programu, nikoli z přijatých plateb. Simulátor počítá samostatně podle vašich předpokladů.</p></div>
  <div><h3>Ukládání dat</h3><p class="muted small">Provozní údaje a přehledy pro zaměstnance se ukládají na server. Šifrované scénáře ekonomiky zůstávají v tomto prohlížeči. Rozpracované výkazy ukládá portál odděleně podle účtů. Samostatné soubory HTML fungují bez přihlášení a bez synchronizace.</p></div>
  <div class="row"><a class="btn primary" href="/">Portál kliniky</a><a class="btn" href="/#ucty">Účty a oprávnění</a></div></div>`)
 }
@@ -2346,11 +2346,11 @@ function render(){
  $('top').innerHTML=`<div class="row"><button id="menu" class="iconbtn" aria-label="Navigace" ${clinicListener("click",function(event){toggleSide(true)})}>${ic('menu')}</button><button class="clinic" ${clinicListener("click",function(event){info()})}>${ic('hospital')} Stomatologie Ambrožovi</button></div>
  <div class="topright"><div class="mode">${[2,6].map(n=>`<button ${clinicListener("click",function(event){mode(n)})} aria-pressed="${db.mode===n}" class="${db.mode===n?'sel':''}">${n===2?'2 křesla':'6 křesel <em style="font-style:normal">· 2028</em>'}</button>`).join('')}</div>
  <button class="iconbtn bell" aria-label="Upozornění" ${clinicListener("click",function(event){notifications()})}>${ic('bell')}${alerts().length?'<i></i>':''}</button><div class="vr"></div><button class="profile" ${clinicListener("click",function(event){adminMenu()})}><span class="avatar">SA</span><span><b>Správce</b><br><small>Vedení kliniky</small></span>${ic('chevron-down')}</button></div>`
- let daily=['home','agenda','sms'].includes(page)
+ let daily=['home','agenda'].includes(page)
  let subtitle=page==='home'?cap(dateFmt(day,{weekday:'long'}))+' · '+(db.mode===2?'Současný provoz':'Od 1. 6. 2028 · '+shifts.name())+' · Ukázková data':meta[4]
  if(db.mode===6&&['attendance','leave','tasks'].includes(page))subtitle+=' Tato evidence je nezávislá na plánu 2028.'
  let head=`<nav class="clinicLinks" aria-label="Portál"><a href="/">${ic('arrow-left')} Zpět na portál</a><a href="/#ukolnicek">${ic('clipboard-list')} Úkolníček</a><a href="/#chat">${ic('messages-square')} Chat</a></nav><div class="between pageHead"><div><h1>${meta[3]}</h1><p>${subtitle}</p></div>${daily?`<div class="row">${dateBtn()}<button class="btn primary" ${clinicListener("click",function(event){if(page==='home')addMenu();else editVisit()})}>${ic('plus')} ${page==='home'?'Přidat':'Návštěva'}</button></div>`:''}</div>`
- const view=({home:dashboard,agenda:agenda,shifts:shifts.view,sms:agenda,tasks:tasks,project:tasks,staff:team.view,crew:crew.view,hrtemplates:hrTemplatesView,sheets:timesheets.view,attendance:team.view,leave:team.view,stock:ops.view,devices:ops.view,economy:finance.view})[page]
+ const view=({home:dashboard,agenda:agenda,shifts:shifts.view,tasks:tasks,project:tasks,staff:team.view,crew:crew.view,hrtemplates:hrTemplatesView,sheets:timesheets.view,attendance:team.view,leave:team.view,stock:ops.view,devices:ops.view,economy:finance.view})[page]
  $('main').innerHTML=head+(page==='attendance'?`<div style="display:grid;margin-bottom:16px">${timesheets.banner()}</div>`:'')+view(page)
  if(page==='stock')clinicStock.mount()
 }
@@ -2364,7 +2364,7 @@ window.finance={openTeam(){go('economy')},openShifts(){go('shifts')},exitShifts(
 
 ;
 
-let smsFilter='',chair=''
+let chair=''
 const chairs=()=>db.mode===2?['K1','K2']:['O1','O2','S1','S2','H1','H2']
 const treatments=['Preventivní prohlídka','Dentální hygiena','Kontrola rovnátek','Bílá výplň','Ortodontická konzultace','Endodontické ošetření','Vstupní vyšetření','Nasazení rovnátek','Kontrola hygieny']
 const visitSpecs={S:'Stomatologie',H:'Dentální hygiena',O:'Ortodoncie'}
@@ -2395,7 +2395,7 @@ function visitPlan(d=day,list=visits(d)){
 }
 const rebookVisits=(d=day)=>{const a=visits(d),plan=visitPlan(d,a);return a.filter(v=>plan.issues.has(v.id))}
 const visitState=(v,plan=visitPlan())=>plan.issues.has(v.id)?'rebook':v.status
-const states={rebook:['Přeobjednat','red'],new:['Připravit SMS',''],sent:['Čeká na odpověď','amber'],ok:['Potvrzeno','green'],change:['Žádost o změnu','blue'],cancel:['Zrušeno','red']}
+const states={rebook:['Přeobjednat','red'],new:['Objednáno',''],sent:['Bez potvrzení','amber'],ok:['Potvrzeno','green'],change:['Žádost o změnu','blue'],cancel:['Zrušeno','red']}
 const statusTag=s=>`<span class="pill ${states[s][1]}">${states[s][0]}</span>`
 const toTime=n=>pad(Math.floor(n/60))+':'+pad(n%60)
 const mins=str=>Number(str.slice(0,2))*60+Number(str.slice(3,5))
@@ -2411,7 +2411,7 @@ function visits(d=day){
   let i=0
   const add=(start,code,dur)=>{
    const price=50*Math.round(rate*(.85+rand(40)/100)*[1450,1900,1700,3400,2000,7200,2200,8000,1450][code]/50)
-   a.push({id:'v'+j+'x'+i,chair:c,code,start,dur,price,status:['ok','sent','ok','new','change','ok','ok','new','ok','sent'][(j+i*3)%10]})
+   a.push({id:'v'+j+'x'+i,chair:c,code,start,dur,price,status:['ok','new','ok','new','change','ok','ok','new','ok','new'][(j+i*3)%10]})
    i++
   }
   for(const block of hours.blocks(d,c)){
@@ -2446,11 +2446,11 @@ const activeVisits=(d=day)=>visitPlan(d).active
 function metrics(d=day){
  const capacity=hours.capacity(d)
  const arr=activeVisits(d),total=arr.reduce((s,x)=>s+x.price,0),busy=arr.reduce((s,x)=>s+x.dur,0)
- return [total,arr.length,capacity?Math.round(busy*100/capacity):0,arr.filter(x=>['new','change'].includes(x.status)).length]
+ return [total,arr.length,capacity?Math.round(busy*100/capacity):0]
 }
 function roomTag(v){return `<span class="room ${['sky','mint','violet'][[1,8].includes(v.code)?1:[2,4,7].includes(v.code)?2:0]}">${v.chair}</span>`}
-function visitRow(v,sms,plan){
- return `<tr><td class="bold">${toTime(v.start)} <small class="muted">– ${toTime(v.start+v.dur)}</small></td><td>${roomTag(v)}</td><td><button class="link" ${clinicListener("click",function(event){visitDetail(v.id)})}>${esc(v.name)}</button></td><td>${treatments[v.code]}</td>${sms?'':`<td>${money(v.price)}</td>`}<td>${statusTag(visitState(v,plan))}</td><td><button class="btn sm" ${clinicListener("click",function(event){visitDetail(v.id)})}>${sms&&visitState(v,plan)!=='rebook'?'Simulace':'Detail'} ${ic('chevron-right')}</button></td></tr>`
+function visitRow(v,plan){
+ return `<tr><td class="bold">${toTime(v.start)} <small class="muted">– ${toTime(v.start+v.dur)}</small></td><td>${roomTag(v)}</td><td><button class="link" ${clinicListener("click",function(event){visitDetail(v.id)})}>${esc(v.name)}</button></td><td>${treatments[v.code]}</td><td>${money(v.price)}</td><td>${statusTag(visitState(v,plan))}</td><td><button class="btn sm" ${clinicListener("click",function(event){visitDetail(v.id)})}>Detail ${ic('chevron-right')}</button></td></tr>`
 }
 function visitTimeline(){
  const pct=t=>(t-420)/7.2+'%',span=(a,b)=>'left:'+pct(a)+';width:'+(b-a)/7.2+'%'
@@ -2477,7 +2477,7 @@ function visitTimeline(){
   </div></div>
   <div class="tiny muted" style="margin-left:44px;margin-top:3px">${blocks.map(b=>visitSpecs[b.spec]+' '+toTime(b.start)+'–'+toTime(b.end)).join('   ·   ')||'Bez ordinační doby'}</div>`
  }).join('')}</div></div>
- <div class="between small"><div class="row"><span class="pill green">Potvrzeno</span><span class="pill amber">Žádost o změnu</span><span class="pill blue">Bez potvrzení</span></div><button class="link" ${clinicListener("click",function(event){smsFilter='';go('sms')})}>SMS centrum ${ic('arrow-right')}</button></div>
+ <div class="between small"><div class="row"><span class="pill green">Potvrzeno</span><span class="pill amber">Žádost o změnu</span><span class="pill blue">Bez potvrzení</span></div></div>
  <div class="muted small">Světlé mezery označují volné křeslo, šrafování čas mimo ordinaci. Přestávka je od 12:00 do 13:00.</div>
  ${db.mode===6?`<div class="box small"><h3>O1 a O2 · jedna ortodontistka a dvě asistentky</h3>
  <p style="margin-top:5px"><b style="color:#492a81">Fialová čára</b> vyznačuje čas lékařky. Model jí vyhrazuje prvních 15 minut každé návštěvy, u kratších celý termín. Zbývající čas představuje obsazení křesla s asistencí. Jde o předpoklad pro plánování kapacity.</p>
@@ -2489,27 +2489,18 @@ function visitClosed(){
  return `<div class="card between"><div><h2>Zavřeno</h2><p class="muted small">Pro vybraný den není vypsaná ordinační doba.</p></div>${next<='2099-12-31'?`<button class="btn" ${clinicListener("click",function(event){pickDay(next)})}>Další ordinační den · ${cz(next)} ${ic('arrow-right')}</button>`:''}</div>`
 }
 function agenda(p){
- const sms=p==='sms'
- const list=visits(),plan=visitPlan(day,list),m=metrics(day),fresh=plan.active.filter(x=>x.status==='new').length
+ const list=visits(),plan=visitPlan(day,list),m=metrics(day)
  const need=plan.issues.size,open=hours.capacity(day)>0
- const visible=list.filter(x=>sms?(!smsFilter||visitState(x,plan)===smsFilter||smsFilter==='action'&&['change','new'].includes(visitState(x,plan))):(!chair||x.chair===chair))
+ const visible=list.filter(x=>!chair||x.chair===chair)
  return `<div class="stack">
  ${db.mode===6?`<div class="between small"><span class="muted">Směny · <b>${esc(shifts.name())}</b></span><button class="link" ${clinicListener("click",function(event){go('shifts')})}>Plán směn ${ic('arrow-right')}</button></div>`:''}
  ${open?'':visitClosed()}
- ${need?`<div class="note"><strong>Nutné přeobjednání · ${need}</strong><p>Tyto návštěvy jsou mimo platný rozvrh nebo se překrývají s jinou rezervací. Zůstávají v seznamu bez započtení do statistik a rozesílky.</p><button class="link" ${clinicListener("click",function(event){smsFilter='rebook';go('sms')})}>Zobrazit k přeobjednání ${ic('arrow-right')}</button></div>`:''}
- ${sms?`<div class="card stack"><div class="between"><h2>Šablona připomínky</h2><button class="link" ${clinicListener("click",function(event){editTemplate()})}>${ic('pencil')} Upravit text</button></div><div class="note">${esc(db.template)}</div><div class="between"><span class="small muted">K odeslání pro vybraný den · ${fresh} SMS</span><button class="btn primary" ${fresh?'':'disabled'} ${clinicListener("click",function(event){sendBatch()})}>${ic('send')} Simulovat odeslání (${fresh})</button></div></div>`:
- `<div class="cols3">${[['Plánovaný obrat',money(m[0])],['Aktivní návštěvy',m[1]],['Vytížení křesel',m[2]+' %']].map(([title,value])=>`<div class="card"><div class="muted small">${title}</div><div class="big">${value}</div></div>`).join('')}</div>
+ ${need?`<div class="note"><strong>Nutné přeobjednání · ${need}</strong><p>Tyto návštěvy jsou mimo platný rozvrh nebo se překrývají s jinou rezervací. Zůstávají v seznamu bez započtení do statistik.</p></div>`:''}
+ <div class="cols3">${[['Plánovaný obrat',money(m[0])],['Aktivní návštěvy',m[1]],['Vytížení křesel',m[2]+' %']].map(([title,value])=>`<div class="card"><div class="muted small">${title}</div><div class="big">${value}</div></div>`).join('')}</div>
  ${open?visitTimeline():''}
- ${hours.weekView()}`}
- <div class="card stack"><div class="between"><h2>${sms?'Stav zpráv':'Návštěvy'} · ${visible.length}</h2><select aria-label="Filtr" ${clinicListener("change",function(event){if(sms)smsFilter=this.value;else chair=this.value;render()})}>${sms?opt('','Všechny stavy',smsFilter)+opt('action','K vyřízení',smsFilter)+Object.keys(states).map(s=>opt(s,states[s][0],smsFilter)).join(''):opt('','Všechna křesla',chair)+chairs().map(c=>opt(c,'Křeslo '+c,chair)).join('')}</select></div>
- ${visible.length?`<div class="tablewrap"><table class="vtable"><thead><tr><th>Čas</th><th>Křeslo</th><th>Pacient</th><th>Výkon</th>${sms?'':'<th>Cena</th>'}<th>Stav</th><th></th></tr></thead><tbody>${visible.map(v=>visitRow(v,sms,plan)).join('')}</tbody></table></div>`:'<div class="empty">Pro tento výběr tu nejsou žádné návštěvy.</div>'}</div></div>`
-}
-function editTemplate(){
- form('Šablona připomínky',`<label>Text zprávy<textarea name="text" maxlength="520" rows="5" required>${esc(db.template)}</textarea></label><p class="muted small">Ponechte v textu značky {datum} a {čas}. Nahradí se údaji z programu.</p>`,v=>{if(!v.text.includes('{čas}')||!v.text.includes('{datum}'))return toast('Doplňte {datum} i {čas}.');db.template=v.text.trim();save('Šablona uložena')})
-}
-function sendBatch(){
- confirmAction('Simulovat odeslání všech připravených SMS pro den '+cz(day)+'? Žádná skutečná zpráva se neodešle.',()=>{
- let a=visits();visitPlan(day,a).active.forEach(x=>{if(x.status==='new')x.status='sent'});db.visits[visitKey(day)]=a;smsFilter='sent';save('Simulace dokončena')})
+ ${hours.weekView()}
+ <div class="card stack"><div class="between"><h2>Návštěvy · ${visible.length}</h2><select aria-label="Filtr" ${clinicListener("change",function(event){chair=this.value;render()})}>${opt('','Všechna křesla',chair)+chairs().map(c=>opt(c,'Křeslo '+c,chair)).join('')}</select></div>
+ ${visible.length?`<div class="tablewrap"><table class="vtable"><thead><tr><th>Čas</th><th>Křeslo</th><th>Pacient</th><th>Výkon</th><th>Cena</th><th>Stav</th><th></th></tr></thead><tbody>${visible.map(v=>visitRow(v,plan)).join('')}</tbody></table></div>`:'<div class="empty">Pro tento výběr tu nejsou žádné návštěvy.</div>'}</div></div>`
 }
 function visitDetail(id){
  const list=visits(),v=list.find(x=>x.id===id),plan=visitPlan(day,list)
@@ -2517,7 +2508,7 @@ function visitDetail(id){
  modal(v.name,`<div class="stack"><div class="between"><h3>${cz(day)} · ${toTime(v.start)} – ${toTime(v.start+v.dur)}</h3>${statusTag(visitState(v,plan))}</div>
  <div class="between"><div>${roomTag(v)}  ${treatments[v.code]}</div><b>${money(v.price)}</b></div>
  ${sharedOrtho(v.chair)?`<div class="muted small">Model rozvrhu · ${doctorLabel(v)}</div>`:''}
- ${visitState(v,plan)==='rebook'?`<div class="note">${esc(plan.issues.get(id))} Přeobjednejte návštěvu před odesláním SMS.</div><button class="btn danger" ${clinicListener("click",function(event){setStatus(id,'cancel')})}>Zrušit návštěvu</button>`:v.status==='cancel'?'<div class="note">Návštěva je zrušená. Obnovit návštěvu můžete úpravou termínu.</div>':`<div class="box"><div class="muted tiny bold" style="margin-bottom:8px">Náhled SMS · pouze simulace</div>${esc(db.template.replaceAll('{datum}',cz(day)).replaceAll('{čas}',toTime(v.start)))}</div><div><h3 style="margin-bottom:10px">Simulace komunikace</h3><div class="row">${[['sent','Odeslat SMS'],['ok','Potvrdit'],['change','Požádat o změnu'],['cancel','Zrušit návštěvu']].filter(([s])=>s!==v.status).map(([s,t])=>`<button class="btn ${s==='cancel'?'danger':''}" ${clinicListener("click",function(event){setStatus(id,s)})}>${t}</button>`).join('')}</div></div>`}
+ ${visitState(v,plan)==='rebook'?`<div class="note">${esc(plan.issues.get(id))} Přeobjednejte návštěvu.</div><button class="btn danger" ${clinicListener("click",function(event){setStatus(id,'cancel')})}>Zrušit návštěvu</button>`:v.status==='cancel'?'<div class="note">Návštěva je zrušená. Obnovit návštěvu můžete úpravou termínu.</div>':`<div><div class="row">${[['ok','Potvrdit'],['change','Požádat o změnu'],['cancel','Zrušit návštěvu']].filter(([s])=>s!==v.status).map(([s,t])=>`<button class="btn ${s==='cancel'?'danger':''}" ${clinicListener("click",function(event){setStatus(id,s)})}>${t}</button>`).join('')}</div></div>`}
  <button class="btn primary" ${clinicListener("click",function(event){editVisit(id)})}>${ic('calendar-days')} Upravit nebo přeobjednat</button></div>`)
 }
 function setStatus(id,status){
@@ -2557,7 +2548,7 @@ function editVisit(id){
  <label>Délka v minutách<input type="number" min="5" max="480" name="dur" required value="${v.dur}"></label>
  <label>Výkon<select id="code" name="code" required>${opt(v.code,treatments[v.code],v.code)}</select></label>
  <label>Cena v Kč<input name="price" type="number" min="0" max="1000000" required value="${v.price}"></label>
- <div id="available" class="box full"></div><div class="muted small full">Po uložení bude připravena nová SMS.</div></div>`,f=>{
+ <div id="available" class="box full"></div></div>`,f=>{
  const start=mins(f.start),dur=+f.dur,arr=visits(f.date).filter(x=>!(id&&f.date===day&&x.id===id))
  if(!f.name.trim())return toast('Doplňte označení pacienta.')
  if(!hours.capacity(f.date))return toast('Ve vybraný den je zavřeno.')
@@ -2567,7 +2558,7 @@ function editVisit(id){
  if(conflict)return toast(conflict)
  if(f.date!==day&&id)db.visits[visitKey(day)]=a.filter(x=>x.id!==id)
  arr.push({id:id&&f.date===day?id:uid(),name:f.name.trim(),price:+f.price,dur,start,chair:f.chair,code:+f.code,status:'new'})
- db.visits[visitKey(f.date)]=arr.sort((x,y)=>x.start-y.start);day=f.date;smsFilter='';chair='';save('Návštěva uložena');if(page==='home')go('agenda')
+ db.visits[visitKey(f.date)]=arr.sort((x,y)=>x.start-y.start);day=f.date;chair='';save('Návštěva uložena');if(page==='home')go('agenda')
  })
  const refresh=()=>availableTimes(id||'')
  for(const n of ['date','chair','dur','start'])$('modalForm').elements[n].oninput=refresh
@@ -2901,9 +2892,8 @@ function kpis(){
   ['Plánovaný obrat',money(m[0]),'wallet','mint','#ad8957',prev[0]?`<span class="${diff>=0?'good':'bad'} bold">${ic(diff>=0?'trending-up':'trending-down')} ${num(diff)} %</span> ${day===today()?'od včera':'za den'}`:'Podle programu'],
   ['Objednaní pacienti',num(m[1]),'users','sky','#a09b94','Potvrzeno '+conf+' z '+m[1]],
   ['Vytížení křesel',hours.capacity(day)?m[2]+' %':'Zavřeno','chart-pie','violet','#9374ed','Volno '+(hours.capacity(day)-arr.reduce((s,v)=>s+v.dur,0))+' min'],
-  ['SMS k vyřízení',num(m[3]),'message-square-text','sun','#ec9e39','Změna termínu · '+arr.filter(x=>x.status==='change').length]
  ]
- return `<div class="cols4">${pills.map(([label,value,icon,color,hex,desc],i)=>`<button class="card kpi" ${clinicListener("click",function(event){if(i===3){smsFilter='action';go('sms')}else{chair='';go('agenda')}})}>
+ return `<div class="cols3">${pills.map(([label,value,icon,color,hex,desc],i)=>`<button class="card kpi" ${clinicListener("click",function(event){chair='';go('agenda')})}>
  <div class="khead"><div class="ki ${color}">${ic(icon)}</div>${label}</div><div class="kval">${value}</div><div class="muted tiny">${desc}</div>${spark(i,hex)}</button>`).join('')}</div>`
 }
 function chart(){
