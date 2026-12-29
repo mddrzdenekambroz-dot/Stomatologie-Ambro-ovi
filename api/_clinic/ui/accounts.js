@@ -3,13 +3,11 @@ const accounts=(()=>{
  const sections={
   diar:'Vidět časové bloky. Správa dovolí přenos a přípravu přesunů na recepci. Termín ukládá obsluha v HoboSoftu.',
   agenda:'Přidat a odebrat provozní upozornění.',
-  shifts:'Vybrat platnou variantu rozvrhu.',
   stock:'Upravit zásoby, minima a objednaná množství.',
   devices:'Změnit termín další kontroly.',
   tasks:'Přidat úkol z nabídky, upravit termín a splnění.',
   leave:'Vidět jména žadatelů a rozhodovat o žádostech.',
   team:'Upravit jména v plánu obsazení.',
-  project:'Přidat milník z nabídky, upravit termín a splnění.'
  }
  const keys=Object.keys(sections)
  const personal={assignments:'Úkolníček',chat:'Týmový chat',board:'Nástěnka',incidents:'Předávky a závady',

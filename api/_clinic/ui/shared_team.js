@@ -19,8 +19,8 @@ const sharedTeam=(()=>{
   root.innerHTML=`<div class="between"><h2>Aktivní zaměstnanci</h2><span class="pill">${data.current.length}</span></div>
     ${data.current.map(row=>`<div class="line"><div><b>${esc(row.name)}</b><p class="small">${esc(row.role)}</p></div></div>`).join('')||'<p class="empty">V evidenci nejsou aktivní zaměstnanci.</p>'}
     <details style="margin-top:16px"><summary>Plán obsazení pracovišť</summary>
-    <div class="between"><h2>${data.six?'Obsazení od 1. 6. 2028':'Obsazení pracovišť'}</h2>
-    <span class="pill">${data.six?'6 křesel':'2 křesla'}</span></div>
+    <div class="between"><h2>Obsazení pracovišť</h2>
+    <span class="pill">2 křesla</span></div>
     ${edit?'<p class="small" style="margin:10px 0">Můžete upravit jména v plánu týmu. Přístup do portálu přiděluje správce samostatně.</p>':''}
     ${data.items.map((row,i)=>`<div class="line"><div><b>${esc(row.name)}</b><p class="small">${esc(row.role)} · ${esc(row.where)}</p></div>
       <div class="row">${row.named?'':'<span class="pill amber">Neobsazeno</span>'}

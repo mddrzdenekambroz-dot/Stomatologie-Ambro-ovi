@@ -29,7 +29,6 @@ const sharedOps=(()=>{
     if(mod==='stock')return 'K objednání '+items.filter(r=>low(r)&&!r.order).length+
       ' · již objednáno '+items.filter(r=>r.order).length+' · celkem položek '+n
     if(mod==='devices')return 'Přístroje podle nejbližšího termínu kontroly · celkem '+n
-    if(mod==='project')return 'Rozšíření na šest křesel od 1. 6. 2028 · hotovo '+finished+' z '+n
     return 'K vyřízení '+(n-finished)+(finished?' · hotovo '+finished:'')
   }
   function detail(mod,r){

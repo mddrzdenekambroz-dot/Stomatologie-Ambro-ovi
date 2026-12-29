@@ -5,17 +5,15 @@ const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-l
 const logo='<img class="logo" src="/logo.png" width="219" height="72" alt="Stomatologie Ambrožovi">'
 const modules={
  attendance:['Moje docházka','Vlastní měsíční výkaz a jeho tisk.','calendar-days'],
- submit:['Odeslání výkazu','Účetní a kopie majiteli.','send'],
+ submit:['Odeslání výkazu','Výkaz pro účetní, vedení a zaměstnance.','send'],
  diar:['Diář HoboSoft','Obsazenost ordinací a přístup do on-line diáře.','calendar-days'],
  ceniky:['Ceníky','Základní ceny pro pacienty k tisku a stažení.','book-open'],
  agenda:['Program ordinací','Ordinační doba a přestávky.','calendar-clock'],
- shifts:['Směny 2028','Rozpis provozu po rozšíření kliniky.','calendar-range'],
  stock:['Sklad','Přehled zásob a materiál k doplnění.','package'],
  devices:['Přístroje a revize','Přehled vybavení a servisních termínů.','stethoscope'],
  tasks:['Provozní úkoly','Společný přehled provozu a termínů.','list-checks'],
  leave:['Dovolené','Počty nepřítomných ve schválených termínech.','calendar-off'],
  team:['Tým kliniky','Jména a pracovní pozice.','users'],
- project:['Rozšíření kliniky','Přípravy a milníky pro rok 2028.','building-2']
 }
 let state,user,flashId,users=[],page='',busy=false
 function noticeTarget(){

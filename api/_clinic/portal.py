@@ -138,7 +138,7 @@ def workspace_page(root, name):
         <a class="btn" href="/#diar">Přejít do diáře ${ic('arrow-right')}</a></div>"""+src[pos:]
     return src.replace('</head>','<style>'+style+'</style></head>',1)
 
-MODULES = set(SECTIONS)
+MODULES = set(SECTIONS) - {'shifts', 'project'}
 SEED = 'const profileSeed={"id":"custom","name":"","role":""};'
 FLAG = 'const LOCAL_SEND=false;'
 def js(obj):
@@ -796,6 +796,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 for text in snapshots.values():
                     require(isinstance(text,str),400,'Neplatná data oddílu.')
                     safe=Safe();safe.feed(text);safe.close()
+                if db.get('mode')==6:db['mode']=2
                 if 'purchaseCart' in db:
                     purchase.validate_cart(db['purchaseCart'])
                 with app.access_lock:

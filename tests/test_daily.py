@@ -60,8 +60,8 @@ class DailyTest(unittest.TestCase):
         model = fixture()
         model['mode'] = 6
         snapshot = daily.project(model, [], DAY)
-        self.assertEqual(snapshot['scheduleStatus'], 'unknown')
-        self.assertEqual(snapshot['schedule'], [])
+        self.assertEqual(snapshot['scheduleStatus'], 'planned')
+        self.assertEqual(snapshot['schedule'], daily.project(fixture(), [], DAY)['schedule'])
 
     def test_check_key_scope_status_and_day(self):
         model = fixture()
@@ -123,7 +123,7 @@ class DailyBrowserTest(unittest.TestCase):
         with p.expect_response('**/api/today') as response:
             form.get_by_role('button',name='Přidat výjimku').click()
         self.assertEqual(response.value.status,200)
-        expect(p.get_by_text('Nepokrytá směna / asistence · Stomatologie · S1')).to_be_visible()
+        expect(p.get_by_text('Nepokrytá směna / asistence · Stomatologie · ordinace 1')).to_be_visible()
         expect(p.get_by_text('Odpovídá: Ranní recepce')).to_be_visible()
         p.reload()
         expect(p.locator('.pill').get_by_text('Řeší se',exact=True)).to_be_visible()

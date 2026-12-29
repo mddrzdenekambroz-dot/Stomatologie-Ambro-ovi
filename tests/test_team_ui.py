@@ -127,14 +127,17 @@ class TeamUITest(unittest.TestCase):
 
     def test_current_roster_is_independent_of_future_chair_plan(self):
         p = self.page
-        self.persist(p.locator('.mode button').filter(has_text='6 křesel').click)
+        self.assertNotIn('6 křesel', p.locator('body').inner_text())
+        self.assertNotIn('2028', p.locator('#rail').text_content())
+        self.persist(lambda: p.evaluate("db.ownShift={saved:true};db.mode=6;persist()"))
         expect(self.cards).to_have_count(2)
         p.click('#menu')
         p.locator('#rail').get_by_role('button', name='Měsíční výkazy').click()
         expect(p.locator('.personMenu .card')).to_have_count(2)
         expect(p.locator('.personMenu')).to_contain_text(STAFF[1][0])
         self.persist(p.reload)
-        self.assertEqual(p.evaluate('db.mode'), 6)
+        self.assertEqual(p.evaluate('db.mode'), 2)
+        self.assertTrue(p.evaluate('db.ownShift.saved'))
         expect(self.cards).to_have_count(2)
 
     def test_week_times_fill_only_empty_nonholiday_rows(self):

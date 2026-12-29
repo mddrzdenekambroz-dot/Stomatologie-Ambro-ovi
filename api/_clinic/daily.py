@@ -34,7 +34,7 @@ def project(model, exceptions, day, *, leave=False, team=False, tasks=False, edi
         )
         if team:
             roster = {r['id']: r for r in shared_team.read(model, 'team', False)['items']}
-            keys = ('S1', 'S2', 'O', 'H1', 'H2') if agenda['mode'] == 6 else ('S1', 'O', 'H1')
+            keys = ('S1', 'O', 'H1')
             labels = {room: roster.get(key, {}) for room, key in zip(agenda['columns'], keys)}
             for slot in result['schedule']:
                 profile = labels[slot['room']]
@@ -66,6 +66,8 @@ def project(model, exceptions, day, *, leave=False, team=False, tasks=False, edi
         if row['date'] != iso:
             continue
         slot, assignee = row['slot'], row['assignee']
+        if slot not in shared_team.CURRENT or (assignee and assignee not in shared_team.CURRENT):
+            continue
         entry = dict(kind=row['kind'], status=row['status'],
                      slot=shared_team.ROSTER[slot][2],
                      assignee=shared_team.ROSTER[assignee][2] if assignee else '')
@@ -83,7 +85,7 @@ def project(model, exceptions, day, *, leave=False, team=False, tasks=False, edi
 
 
 def _slots(model):
-    return tuple(s for s in _SLOTS if model.get('mode') == 6 or s in shared_team.CURRENT)
+    return tuple(s for s in _SLOTS if s in shared_team.CURRENT)
 
 
 def change(model, rows, day: date, action):

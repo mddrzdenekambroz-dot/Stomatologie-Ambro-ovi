@@ -137,6 +137,7 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:680px){:root{--pad:14px}#top{height:62px;gap:4px}.topright{gap:6px}.mode button{padding:6px 9px;font-size:12px}.clinic,.mode em{display:none}.profile .avatar{height:33px;width:33px}.pageHead{margin-bottom:16px}.cols2{grid-template-columns:1fr}.card{border-radius:15px;padding:15px}h2{font-size:17px}.big{font-size:23px}.cols2,.cols3,.cols4,.stack{gap:12px}dialog{padding:17px}.line{gap:8px}.tablewrap{overflow-wrap:normal}th,td{padding:11px 9px}}
 @media(max-width:500px){.fields{grid-template-columns:1fr}.cols4{gap:10px}.btn{padding:9px 11px}.row,.between{gap:8px}.dialogHead h2{font-size:19px}}
 
+.dashgrid>.tasksmini{grid-column:1/-1}
 .dashgrid{display:grid;grid-template-columns:minmax(0,1.63fr) minmax(338px,1fr);gap:20px}
 .kpi{position:relative;text-align:left;padding:18px 20px;overflow:hidden}
 .kpi:hover,.project:hover{box-shadow:0 6px 15px #1647560e;border-color:#cdcac6}
@@ -1163,11 +1164,11 @@ const hours=(()=>{
  const closed=d=>team.czHolidays(+d.slice(0,4)).includes(d)
  const dayBlocks=(d,hol=true)=>hol&&closed(d)?[]:week[new Date(d+'T12:00:00Z').getUTCDay()-1]||[]
  function blocks(d,c){
-  if(!c.startsWith('K'))return shifts.blocks(d,c)
+  if(!['K1','K2'].includes(c))return []
   const valid=c==='K1'?'S':c==='K2'?'OH':c[0]
   return dayBlocks(d).filter(b=>valid.includes(b.spec))
  }
- const capacity=(d,mode=db.mode)=>mode===6?['O1','O2','S1','S2','H1','H2'].reduce((t,c)=>t+minutes(shifts.blocks(d,c)),0):minutes(dayBlocks(d))
+ const capacity=d=>minutes(dayBlocks(d))
  const nextOpen=d=>{for(let n=0;n<12;n++,d=addDays(d,1))if(capacity(d,2))return d;return d}
  const cache=new Map()
  function month(year,m,hol=true){
@@ -1185,8 +1186,7 @@ const hours=(()=>{
  }
  const showTime=t=>pad(Math.floor(t/60))+':'+pad(t%60)
  const weekly=specs.map(s=>minutes(week.flat().filter(b=>b.spec===s))/60)
- function weekView(mode=db.mode){
-   if(mode===6)return shifts.weekView()
+ function weekView(){
    const order=[1,0,2]
    return `<section class="card stack whrs"><div class="between"><div><h2>Ordinační doba</h2><p class="muted small">Ordinaci č. 2 sdílí ortodoncie a dentální hygiena.</p></div><span class="pill amber">${ic('coffee')} Oběd 12:00–13:00</span></div>
    <div class="wgrid">${order.map(i=>`<div class="wcol"><div class="between"><b>${labels[i]}</b><span class="pill green">${num(weekly[i])} h</span></div><div class="tiny muted">Ordinace č. ${i===1?1:2}</div>
@@ -1197,468 +1197,6 @@ const hours=(()=>{
 })()
 
 
-;
-;(()=>{
- const days=['Po','Út','St','Čt','Pá']
- const roles=['S1','S2','H1','H2','O']
- const people=3, daily=8*60, week=40*60
- const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
- const h=m=>num(m/60)+' h'
- const fte=m=>(m/week).toLocaleString('cs-CZ',{minimumFractionDigits:2,maximumFractionDigits:2})
- const sum=(list,fn)=>list.reduce((v,r)=>v+fn(r),0)
- const hours=blocks=>sum(blocks,([a,b])=>b-a)
- const spans=blocks=>blocks.map(([a,b])=>time(a)+'–'+time(b)).join('<br>')||'—'
- const combine=blocks=>{
-   const out=[]
-   for(const [a,b] of blocks.slice().sort((x,y)=>x[0]-y[0])){
-    const last=out[out.length-1]
-    if(last&&a<=last[1])last[1]=Math.max(last[1],b)
-    else out.push([a,b])
-   }
-   return out
- }
- function day(plan,i){
-   const shifts={}
-   for(const role of roles){
-     const x=plan[role]?.[i]
-     shifts[role]=x?[[x[0],Math.min(x[1],720)],[Math.max(x[0],780),x[1]]].filter(([a,b])=>b>a):[]
-   }
-   const all=Object.values(shifts).flat()
-   const desk=combine(all)
-   const points=[...new Set(all.flat())].sort((a,b)=>a-b)
-   const slots=[]
-   for(let j=1;j<points.length;j++){
-     const a=points[j-1],b=points[j]
-     const on=key=>Number(shifts[key].some(([start,end])=>start<=a&&a<end))
-     const support=on('S1')+on('S2')+2*on('O')
-     if(support)slots.push({a,b,support})
-   }
-   const peak=Math.max(0,...slots.map(x=>x.support))
-   const spansAt=test=>combine(slots.filter(x=>test(x.support)).map(x=>[x.a,x.b]))
-   const shortage=sum(slots,x=>Math.max(0,x.support-people)*(x.b-x.a))
-   const work=sum(slots,x=>x.support*(x.b-x.a))
-   // The concurrency and day limits can bind on the same minutes.
-   const extraDay=Math.max(0,work-shortage-people*daily)
-   const am=desk.filter(([a])=>a<720),pm=desk.filter(([a])=>a>=780)
-   return {shifts,am,pm,peak,shortage,work,extraDay,slots,high:spansAt(n=>n===peak),over:spansAt(n=>n>people)}
- }
- const weekRows=plan=>days.map((_,i)=>day(plan,i))
- const peak=plan=>Math.max(...weekRows(plan).map(r=>r.peak))
- const shortage=plan=>sum(weekRows(plan),r=>r.shortage)/60
- function view(plan){
-   const rows=weekRows(plan)
-   const am=sum(rows,r=>hours(r.am)),pm=sum(rows,r=>hours(r.pm)),desk=am+pm
-   const dental=sum(rows,r=>hours(r.shifts.S1)+hours(r.shifts.S2))
-   const ortho=2*sum(rows,r=>hours(r.shifts.O))
-   const support=dental+ortho
-   const early=sum(rows,r=>sum(r.slots,x=>x.a<720?(x.b-x.a)*x.support:0))
-   const top=Math.max(...rows.map(r=>r.peak))
-   const concurrent=sum(rows,r=>r.shortage),dayGap=sum(rows,r=>r.extraDay)
-   const weeklyLimit=people*week,weeklyOver=Math.max(0,support-weeklyLimit)
-   const gap=Math.max(concurrent+dayGap,weeklyOver)
-   const total=desk+support
-   const line=(label,val)=>'<div class="between"><span class="muted">'+label+'</span><b>'+val+'</b></div>'
-   const kpi=minutes=>'<div class="row"><strong class="big">'+h(minutes)+'</strong><span class="muted">· '+fte(minutes)+' FTE</span></div>'
-   const overTimes=rows.map((r,i)=>r.over.length?days[i]+' '+spans(r.over).replaceAll('<br>',', '):'').filter(Boolean).join(' · ')
-   const dayTimes=rows.map((r,i)=>r.extraDay?days[i]+' '+h(r.extraDay):'').filter(Boolean).join(' · ')
-   const row=(r,i)=>{
-     const short=r.shortage+r.extraDay
-     return '<tr><th scope="row">'+days[i]+'</th><td>'+spans(r.am)+'</td><td>'+spans(r.pm)+'</td><td>'+spans(r.shifts.S1)+'</td><td>'+spans(r.shifts.S2)+'</td><td>'+spans(r.shifts.O)+'</td><td>'+(r.peak?'<strong class="'+(r.peak>people?'warn':'')+'">'+r.peak+' souběžně</strong><div class="tiny muted">'+spans(r.high)+'</div>':'—')+'</td><td>'+h(r.work)+'</td><td>'+(short?'<b class="warn">'+h(short)+'</b>':'—')+'</td></tr>'
-   }
-   return `<section class="card stack coverPlan">
-    <style>.coverPlan{font-variant-numeric:tabular-nums}.coverPlan .box{display:grid;align-content:start;gap:10px}.coverPlan .big{font-size:24px}.coverPlan summary{font-weight:620;cursor:pointer;padding:7px 0;color:var(--accent)}.coverPlan td,.coverPlan th{white-space:nowrap;vertical-align:top;padding:10px 9px}.coverPlan .tablewrap{margin:8px 0}.coverPlan .box p{margin:0}.coverPlan .divider{border-top:1px solid var(--line);padding-top:10px}.coverPlan .short{border-left:3px solid #e8ad55;padding:2px 0 2px 14px;display:grid;gap:4px}</style>
-    <div class="between"><div><h2>Recepce a asistence</h2><p class="muted small">2 recepční a 3 asistentky · potřeba ${h(total)} týdně · ${fte(total)} FTE</p></div>
-    <span class="pill ${gap?'amber':'green'}">${gap?'Chybí '+h(gap)+' asistence':'Při střídání pokryto'}</span></div>
-    <div class="cols2 small">
-     <div class="box">
-      <div class="between"><h3>Společná recepce</h3><span class="muted">1 osoba ve službě</span></div>
-      ${kpi(desk)}
-      ${line('Ranní služba do 12:00',h(am))}
-      ${line('Odpolední služba od 13:00',h(pm))}
-      <p class="divider">Recepce pokrývá dobu, kdy ordinuje alespoň jeden odborník. Služby se nepřekrývají.</p>
-     </div>
-     <div class="box">
-      <div class="between"><h3>Asistence u křesel</h3><b class="${top>people?'warn':'muted'}">Potřeba ve špičce · ${top}</b></div>
-      ${kpi(support)}
-      ${line('Stomatologie · 1 na křeslo',h(dental))}
-      ${line('Ortodoncie · 2 na jednu lékařku',h(ortho))}
-      <p class="divider">Do 12:00 celkem ${h(early)}, od 13:00 celkem ${h(support-early)}. ${weeklyOver?'<b class="warn">Týdenní součet překračuje 120 h o '+h(weeklyOver)+'.</b>':'Týdenní limit týmu je 120 h.'}</p>
-     </div>
-    </div>
-    ${gap?`<div class="short small">
-      ${concurrent?`<b class="warn">Ve stejný čas chybí jedna asistentka · ${h(concurrent)} týdně</b><span>${overTimes}</span>`:''}
-      ${dayGap?`<b class="warn">Po zohlednění souběhu zbývá nad denní limit týmu ještě ${h(dayGap)}.</b><span>${dayTimes}</span>`:''}
-      ${weeklyOver?'<span class="muted">Týdenní překročení už je v celkovém výpadku zahrnuté.</span>':''}
-    </div>`:''}
-    <details><summary>Rozpis služeb a denní špičky</summary>
-     <div class="tablewrap"><table><thead><tr><th>Den</th><th>Recepce ráno</th><th>Recepce odpoledne</th><th>Asistence S1</th><th>Asistence S2</th><th>Orto · 2 osoby</th><th>Špička asistence</th><th>Asistence</th><th>Chybí</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
-     <p class="small muted">Přestávka 12:00–13:00 se nezapočítává. Sloupec „Chybí“ zahrnuje souběh nad tři asistentky i další hodiny nad denní limit týmu 24 h. Hygienistky pracují samostatně.</p>
-    </details>
-    <p class="tiny muted">Model počítá s maximem 8 h denně a 40 h týdně na osobu (1 FTE). Předpokládá vzájemnou zastupitelnost asistentek a možnost dělených směn. Čas na přípravu, předání a zastupování při absencích je potřeba doplnit.</p>
-   </section>`
- }
- window.staffing={view,peak,shortage}
-})()
-
-;
-
-const shifts=(()=>{
- const ids=['S1','S2','H1','H2','O']
- const days=['Pondělí','Úterý','Středa','Čtvrtek','Pátek']
- const desc={S1:'Váš rozvrh',S2:'Druhý lékař',H1:'Hygienistka 1',H2:'Hygienistka 2',O:'Ortodontistka'}
- const labels={base:'Souběžně',late:'Posunuté směny',plus:'Rozšířené směny',lean:'Tři asistentky',own:'Vlastní rozvrh'}
- const notes={base:'Druhý zubař a druhá hygienistka pracují v dnešních časech.',late:'Váš rozvrh i rozvrh ortodontistky zůstávají stejné.',plus:'Delší směny druhého zubaře a hygienistek. Ortodoncie i v pondělí.',lean:'Ortodoncie v úterý a ve čtvrtek od 15:30 do 19:00. Jiný rozvrh druhého lékaře.',own:'Upravené začátky a konce směn po jednotlivých dnech.'}
- const repeat=(n,a,b)=>Array.from({length:n},()=>[a,b])
- const s=[...repeat(3,450,930),[780,1140],[450,840]]
- const h=[[480,840],[480,720],[780,1080],[450,720],[780,1080]]
- const o=[null,[780,990],[540,720],[780,990],[540,720]]
- const presets={
- base:{S1:s,S2:s,H1:h,H2:h,O:o},
- late:{S1:s,S2:[...repeat(3,780,1140),[420,930],[480,960]],H1:[...repeat(4,420,720),[420,630]],H2:[...repeat(3,780,1080),[780,1110],[780,960]],O:o},
- plus:{S1:s,S2:[...repeat(3,660,1140),[420,900],[480,960]],H1:[...repeat(4,420,870),[420,840]],H2:[...repeat(4,660,1140),[480,720]],O:[[480,720],...o.slice(1)]}}
- presets.lean={...presets.late,S2:[...repeat(2,600,1140),[780,1140],[420,930],[780,960]],O:[null,[930,1140],[540,720],[930,1140],[540,720]]}
- const key=()=>keys().includes(db.shiftChoice)?db.shiftChoice:'lean'
- const name=()=>labels[key()]
- const keys=()=>db.ownShift?['lean','base','late','plus','own']:['lean','base','late','plus']
- const plan=(k=key())=>k==='own'?db.ownShift:presets[k]
- const split=r=>r?[[r[0],Math.min(r[1],720)],[Math.max(r[0],780),r[1]]].filter(([a,b])=>b>a):[]
- const len=ranges=>ranges.reduce((a,[x,y])=>a+(y-x)/60,0)
- const fmt=ranges=>ranges.map(([a,b])=>toTime(a)+'–'+toTime(b)).join(' · ')||'Volno'
- function union(ranges){
-  const out=[]
-  for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
-   const last=out.at(-1)
-   if(last&&a<=last[1])last[1]=Math.max(last[1],b)
-   else out.push([a,b])
-  }
-  return out
- }
- function blocks(d,c){
-  if(hours.closed(d))return []
-  const j=new Date(d+'T12:00:00Z').getUTCDay()-1
-  const spec=c[0]
-  return split(plan()[spec==='O'?'O':c]?.[j]).map(([start,end])=>({start,end,spec}))
- }
- const oneDay=(p,i)=>union(ids.flatMap(id=>split(p[id][i])))
- function totals(p,counts=[1,1,1,1,1]){
-  const work=id=>p[id].reduce((v,r,i)=>v+len(split(r))*counts[i],0)
-  const open=counts.reduce((v,n,i)=>v+n*len(oneDay(p,i)),0)
-  const O=work('O'),S=work('S1')+work('S2'),H=work('H1')+work('H2')
-  return {O,S,H,open,clinical:O+S+H,physical:2*O+S+H,assist:S+2*O,rows:[O,S,H]}
- }
- const calendar=new Map()
- function counts(y,m){
-  const id=y+'-'+m
-  if(!calendar.has(id)){
-   const a=[0,0,0,0,0]
-   for(let i=1;i<=new Date(Date.UTC(y,m,0)).getUTCDate();i++){
-    const d=y+'-'+pad(m)+'-'+pad(i),idx=new Date(d+'T12:00:00Z').getUTCDay()-1
-    if(idx>=0&&idx<5&&!hours.closed(d))a[idx]++
-   }
-   calendar.set(id,a)
-  }
-  return calendar.get(id)
- }
- const month=(p,y,m)=>totals(p,counts(y,m))
- const worth=n=>num(n)+' h'
- const plus=n=>(n>0?'+':'')+worth(n)
- function choose(k){
-  if(!keys().includes(k))return
-  db.shiftChoice=k;selectMode(6);chair='';save('Rozvrh pro šest křesel · '+name())
- }
- function picker(){
-  return `<div class="shiftpick">${keys().map(k=>`<button class="btn sm ${key()===k?'primary':''}" aria-pressed="${key()===k}" ${clinicListener("click",function(event){shifts.choose(k)})}>${labels[k]}</button>`).join('')}</div>`
- }
- function weekView(){
-  const p=plan()
-  return `<div class="card stack"><div class="between"><div><h2>Směny · ${name()}</h2><p class="small muted">Jedna ortodontistka se dvěma asistentkami u O1 a O2. Součty jsou bez pauzy 12:00–13:00.</p></div><button class="link" ${clinicListener("click",function(event){go('shifts')})}>Upravit rozvrh ${ic('arrow-right')}</button></div>${status()}${matrix(p,false)}</div>`
- }
- function matrix(p,edit=true){
-  return `<div class="tablewrap"><table class="shiftmatrix"><thead><tr><th>Tým</th>${days.map(day=>`<th>${day}</th>`).join('')}<th>Celkem</th></tr></thead><tbody>
-  ${ids.map(id=>`<tr><td><b>${esc(crew.name(id))}</b><div class="tiny muted">${id==='O'?'O1 + O2':id}</div></td>
-   ${p[id].map((r,i)=>`<td>${edit?`<button class="slotEdit" title="Upravit · ${desc[id]} · ${days[i]}" ${clinicListener("click",function(event){shifts.edit(id,i)})}>${r?fmt([r]):'+ Volno'}</button>`:r?fmt([r]):'Volno'}</td>`).join('')}<td class="bold">${worth(len(p[id].flatMap(split)))}</td></tr>`).join('')}
-  <tr><td><b>Otevřeno</b></td>${days.map((d,i)=>`<td>${fmt(oneDay(p,i)).replaceAll(' · ','<br>')}</td>`).join('')}<td><b>${worth(totals(p).open)}</b></td></tr></tbody></table></div>`
- }
- let focus=1
- function band(list,color){
-  return list.map(([a,b])=>`<i style="left:${(a-420)/7.2}%;width:${(b-a)/7.2}%;background:${color}" title="${toTime(a)}–${toTime(b)}"></i>`).join('')
- }
- function graph(p){
-  const idx=focus
-  return `<div class="between"><h2>Průběh směn</h2><div class="mode">${days.map((d,i)=>`<button class="${idx===i?'sel':''}" aria-pressed="${idx===i}" ${clinicListener("click",function(event){shifts.focusDay(i)})}>${d.slice(0,2)}</button>`).join('')}</div></div>
-   <div class="shiftgraph"><div class="shaxis"><b>${days[idx]}</b><div>${[7,9,11,13,15,17,19].map(x=>`<span>${pad(x)}</span>`).join('')}</div><span class="muted tiny">Hodin</span></div>
-   ${[...ids,'all'].map(id=>{
-    const all=id==='all',list=all?oneDay(p,idx):split(p[id][idx])
-    const c=all?'#3b3935':({O:'#9070ce',S:'#98938c',H:'#826233'})[id[0]]
-    return `<button class="shaxis" ${all?'disabled':`onclick="shifts.edit('${id}',${idx})"`}><span>${all?'Otevřeno':desc[id]}<small>${all?'':id==='O'?'O1 + O2':id} ${!all&&p[id][idx]?fmt([p[id][idx]]):''}</small></span><div class="shbar">${band(list,c)}<em title="Pauza 12–13"></em></div><b>${num(len(list))}</b></button>`
-   }).join('')}</div>
-  <div class="between"><span class="tiny muted">Kliknutím na řádek upravíte směnu. Stejná lékařka pracuje na O1 i O2.</span><span class="pill amber">${ic('coffee')} Přestávka 12:00–13:00</span></div>`
- }
- function edit(id,i){
-  const p=plan(),r=p[id][i]
-  form(desc[id]+' · '+days[i],`<div class="stack"><div class="fields">
-    <label>Začátek<input type="time" min="07:00" max="18:45" step="900" required name="start" value="${toTime(r?.[0]??480)}"></label>
-    <label>Konec<input type="time" min="07:15" max="19:00" step="900" required name="end" value="${toTime(r?.[1]??960)}"></label>
-    <label class="row full"><input type="checkbox" name="off" ${r?'':'checked'}> Volný den</label>
-    <label class="row full"><input type="checkbox" name="week"> Použít pro všechny pracovní dny</label></div>
-    <p class="note">Časy jsou po 15 minutách. Přestávka 12:00–13:00 se odečte automaticky. ${id==='O'?'Změna platí pro obě ortodontická křesla. ':''}Uložením aktualizujete vlastní rozvrh. Čtyři předvolby zůstanou beze změny.</p></div>`,v=>{
-    const a=v.off?0:mins(v.start),b=v.off?0:mins(v.end)
-    if(!v.off&&(a>=b||a>=720&&a<780||b>720&&b<=780))return toast('Zkontrolujte pořadí časů a pauzu od 12 do 13 h.')
-    const next=JSON.parse(JSON.stringify(p))
-    next[id].forEach((_,j)=>{if(v.week||i===j)next[id][j]=v.off?null:[a,b]})
-    function apply(){focus=i;db.ownShift=next;choose('own')}
-    if(key()!=='own'&&db.ownShift)confirmAction('Nahradit předchozí vlastní rozvrh novou úpravou?',apply)
-    else apply()
-   },'Uložit vlastní rozvrh')
-  const formEl=$('modalForm')
-  const sync=()=>{for(const t of ['start','end'])formEl.elements[t].disabled=formEl.elements.off.checked}
-  formEl.elements.off.onchange=sync;sync()
- }
- function csv(){
-  const p=plan()
-  const rows=[['Varianta','Den','Pozice','Jméno nebo pozice','Křeslo','Dopoledne','Odpoledne','Hodiny bez pauzy']]
-  for(let i=0;i<5;i++){
-   for(const id of [...ids,'all']){
-    const list=id==='all'?oneDay(p,i):split(p[id][i])
-    rows.push([name(),days[i],desc[id]||'Otevřeno',id==='all'?'':crew.name(id),id==='O'?'O1 + O2':id==='all'?'':id,fmt(list.filter(x=>x[1]<=720)),fmt(list.filter(x=>x[0]>=780)),num(len(list))])
-   }
-  }
-  crew.downloadRows('Ambroz-smeny-2028.csv',rows)
- }
-
- function assistants(k=key()){
-  const p=plan(k)
-  const a=Object.fromEntries(['A','B','C','D'].map((n,i)=>{
-   const id=ids[i],at=i>=2?'O'+(i-1):id
-   return [n,p[at[0]==='O'?'O':at].map(r=>split(r).map(([s,e])=>[at,s,e]))]
-  }))
-  if(k!=='lean')return a
-  delete a.D
-  a.A[1]=[['S1',450,720],['O1',930,1140]]
-  a.C[1]=[['S1',780,930],['O2',930,1140]]
-  a.B[2]=[['O1',540,720],['S2',780,930]]
-  a.C[2]=[['O2',540,720],['S2',930,1140]]
-  a.A[3]=[['S2',420,690],['O1',930,1140]]
-  a.B[3]=[['S2',690,720],['S1',780,1140]]
-  a.C[3]=[['S2',780,930],['O2',930,1140]]
-  a.B[4]=[['O1',540,720],['S2',780,960]]
-  a.C[4]=[['O2',540,720]]
-  return a
- }
- const aTime=list=>list.reduce((v,[chair,a,b])=>v+(b-a)/60,0)
- const aText=(list,sep='<br>')=>list.map(([c,a,b])=>c+' '+toTime(a)+'–'+toTime(b)).join(sep)||'Volno'
- function roster(){
-  if(key()!=='lean')return '<section class="card between"><p class="small">Podrobný jmenný rozpis služeb je připravený pro variantu se třemi asistentkami.</p><button class="link" '+clinicListener("click",function(event){shifts.choose("lean")})+'>Zobrazit plán pro 11 osob</button></section>'
-  const lean=key()==='lean'
-  return `<section class="card stack"><div class="between"><div><h2>Rozdělení práce u křesel</h2><p class="muted small">Modelové služby sester a asistentek bez přípravy a předání.</p></div><div class="row"><button class="btn sm" ${clinicListener("click",function(event){crew.printRoster()})}>${ic('printer')} Vytisknout týden</button><button class="link" ${clinicListener("click",function(event){shifts.staffCSV()})}>Služby a recepce · CSV ${ic('download')}</button></div></div>
-    ${lean?'<div class="note"><b>Tři osoby pokryjí 91 hodin přímé asistence.</b> Dělenou směnu má A v úterý a ve čtvrtek, C ve středu. Všechny tři musejí umět zastoupit kolegyně na ortodoncii. Přechody mezi křesly v 15:30 jsou bez časové rezervy. Při plánování skutečných termínů je nutné uvolnit čas na předání a přípravu.</div>':''}
-    <div class="tablewrap"><table class="shiftmatrix"><thead><tr><th>Asistence</th>${days.map(d=>`<th>${d}</th>`).join('')}<th>Týden</th></tr></thead><tbody>
-    ${Object.entries(assistants()).map(([person,week])=>`<tr><td><b>${esc(crew.name(person))}</b><div class="tiny muted">Asistence ${person}</div></td>${week.map(list=>`<td>${aText(list)}</td>`).join('')}<td><b>${worth(aTime(week.flat()))}</b></td></tr>`).join('')}</tbody></table></div>
-    <p class="small muted">S1 a S2 jsou stomatologická křesla, O1 a O2 ortodontická. Směny vyžadují vzájemnou zastupitelnost. Rozpis je návrh přiřazení osob. Do oddílu Docházka se tyto návrhy nezapisují.</p>
-   </section>`
- }
- function staffCSV(){
-  if(key()!=='lean')return
-  const p=plan()
-  const rows=[['Varianta','Den','Pozice','Jméno nebo pozice','Pracoviště','Od','Do','Hodiny']]
-  for(let i=0;i<5;i++){
-   for(const [x,week] of Object.entries(assistants()))for(const [c,a,b] of week[i])rows.push([name(),days[i],'Asistence '+x,crew.name(x),c,toTime(a),toTime(b),num((b-a)/60)])
-   for(const [a,b] of oneDay(p,i))rows.push([name(),days[i],'Recepční '+(a<720?'A':'B'),crew.name(a<720?'R1':'R2'),'Recepce',toTime(a),toTime(b),num((b-a)/60)])
-  }
-  crew.downloadRows('Ambroz-sluzby-2028.csv',rows)
- }
-
-
-
- function access(p,teamIds){
-   return days.map((_,i)=>union(teamIds.flatMap(id=>split(p[id][i]))))
- }
- function accessView(p){
-  const groups=[['Stomatologie',['S1','S2']],['Dentální hygiena',['H1','H2']],['Ortodoncie',['O']]]
-  const lines=groups.map(([label,ids])=>{
-   const list=access(p,ids),current=len(access(plan('base'),ids).flat()),future=len(list.flat())
-   return `<tr><td><b>${label}</b></td><td>${worth(current)}</td><td><b>${worth(future)}</b></td><td class="${future>current?'good':future<current?'warn':''}">${plus(future-current)}</td>${list.map(r=>`<td>${fmt(r).replaceAll(' · ','<br>')}</td>`).join('')}</tr>`
-  }).join('')
-  return `<section class="card stack"><div><h2>Kdy může pacient přijít?</h2><p class="small muted" style="margin-top:5px">Čas, kdy ordinuje alespoň jeden odborník v daném oboru. Souběžné hodiny se počítají jednou.</p></div>
-  <div class="tablewrap"><table class="shiftmatrix accessView"><thead><tr><th>Obor</th><th>Dnes</th><th>Plán</th><th>Rozdíl</th>${days.map(day=>`<th>${day.slice(0,2)}</th>`).join('')}</tr></thead><tbody>${lines}</tbody></table></div>
-  <div class="tiny muted">Běžný týden. Přestávka 12:00–13:00, víkendy a české svátky jsou pro všechny bez ordinování. Skutečná dostupnost volných termínů závisí na objednávkách.</div></section>`
- }
-
-
- function status(){
-  const p=plan(),gap=staffing.shortage(p)
-  if(gap>0)return `<div class="note shortfall">Při souběhu po dobu <b>${worth(gap)} týdně</b> je potřeba čtvrtá asistentka. Tento rozvrh přesahuje plán 11 osob. <button class="link" ${clinicListener("click",function(event){shifts.choose('lean')})}>Vybrat variantu Tři asistentky</button></div>`
-  if(key()==='own')return '<div class="note">Vlastní rozvrh · nejvýše tři asistentky současně. Ověřte délku jednotlivých služeb, přestávky a předávání.</div>'
-  return '<div class="note">Tři asistentky se střídají mezi stomatologií a ortodoncií. V úterý a ve čtvrtek ordinuje ortodontistka od 15:30 do 19:00. V rozpisu zatím chybí čas na předání křesel a přípravu.</div>'
- }
- function view(){
-  const p=plan(),st=totals(p),ref=totals(plan('base')),k=key()
-  return `<div class="stack shpage">
-   ${crew.summary()}
-   <div class="variantlist ${db.ownShift?'hasOwn':''}">${keys().map(q=>{
-    const t=totals(plan(q)),gap=staffing.shortage(plan(q))
-    return `<button class="card shoption ${q===k?'active':''}" aria-pressed="${q===k}" ${clinicListener("click",function(event){shifts.choose(q)})}><div class="between"><h3>${labels[q]}</h3>${ic(q===k?'circle-check':'circle')}</div><div><span class="big">${worth(t.open)}</span> <span class="small muted">otevřeno týdně</span></div><b class="tiny">${worth(t.clinical)} péče · špička ${staffing.peak(plan(q))} os.</b><span class="coverageTag ${gap?'warn':'good'}">${gap?'Chybí '+worth(gap)+' asistence':q==='lean'?'3 asistentky stačí':'Bez střetu nad 3 osoby'}</span><p class="small muted">${notes[q]}</p></button>`
-   }).join('')}</div>
-   <section class="card stack"><div class="between"><div><h2>${name()} · běžný týden</h2><p class="small muted">${['late','plus','lean'].includes(k)?'Po–Čt 7:00–19:00, Pá 7:00–16:00. ':''}Zvolený rozvrh platí pro program i ekonomiku šesti křesel.</p></div><button class="btn sm" ${clinicListener("click",function(event){shifts.csv()})}>${ic('download')} Export CSV</button></div>
-   <div class="shnumbers">${[['Dostupnost pro pacienty','open'],['Pět odborníků dohromady','clinical'],['Šest křesel dohromady','physical'],['Sestry a orto asistentky','assist']].map(([label,v])=>`<div class="box"><div class="tiny muted">${label}</div><div class="between"><b>${worth(st[v])}</b><span class="tiny muted">${plus(st[v]-ref[v])}</span></div></div>`).join('')}</div>
-   <p class="tiny muted">Změna vůči souběžnému provozu. Otevřeno znamená, že je dostupná alespoň jedna odbornost. Při souběhu se každá minuta počítá jen jednou.</p>
-   ${status()}${graph(p)}</section>
-   <section class="card stack"><div class="between"><h2>Týdenní rozpis</h2><button class="link" ${clinicListener("click",function(event){go('agenda')})}>Program ordinací ${ic('arrow-right')}</button></div>
-   ${matrix(p)}
-   <div class="tiny muted">Časy u pracovníků uvádějí začátek a konec směny. Součty jsou bez oběda. Kliknutím na čas nebo volno vytvoříte vlastní variantu. Úprava nemění záznamy v docházce.</div></section>
-   ${accessView(p)}
-   ${staffing.view(p)}
-   ${roster()}
-   <div class="card between"><div><h2>Co přinesou další termíny?</h2><p class="small muted">V ekonomice můžete měnit vytížení, náklady a přínos druhého ortodontického křesla.</p></div><button class="btn primary" ${clinicListener("click",function(event){finance.openShifts()})}>Porovnat ekonomiku ${ic('arrow-right')}</button></div>
-   </div>`
- }
- return {status,key,keys,name,labels,choose,view,edit,blocks,plan,month,totals,picker,weekView,csv,access,assistants,staffCSV,focusDay(i){focus=i;render()}}
-})()
-
-
-;
-
-const crew=(()=>{
- const roles=[
-  ['S1','Zubní lékař','Zubní lékař S1','Stomatologie · S1'],
-  ['S2','Zubní lékař','Druhý zubní lékař','Stomatologie · S2'],
-  ['O','Ortodontistka','Ortodontistka O','Ortodoncie · O1 a O2'],
-  ['H1','Dentální hygienistka','Dentální hygienistka H1','Hygiena · H1'],
-  ['H2','Dentální hygienistka','Druhá hygienistka','Hygiena · H2'],
-  ['A','Zubní instrumentářka','Asistence A','Asistence A'],
-  ['B','Sestra / instrumentářka','Třetí asistentka','Asistence B'],
-  ['C','Zdravotní sestra','Asistence C','Asistence C'],
-  ['R1','Recepční','Recepce R1','Ranní recepce'],
-  ['R2','Recepční','Druhá recepční','Odpolední recepce'],
-  ['DPP','Administrativa, úklid a údržba','Jedna osoba na DPP','Pouze DPP']
- ]
- const people=()=>roles.map(([id,role,label,where])=>{
-  const saved=db.crewNames?.[id]
-  const name=typeof saved==='string'&&saved.trim()?saved.trim():label
-  return {id,role,name,where,named:typeof saved==='string'&&!!saved.trim()}
- })
- const person=id=>people().find(a=>a.id===id)
- const name=id=>person(id)?.name||'Nepokrytá služba'
- const safe=v=>'"'+(/^[\s]*[=+@-]/.test(String(v))?"'":'')+String(v).replaceAll('"','""')+'"'
- const downloadRows=(file,rows)=>download(file,'\uFEFF'+rows.map(row=>row.map(safe).join(';')).join('\r\n'),'text/csv;charset=utf-8')
- const DPPFields=['Administrativa','Úklid','Údržba','Jiné DPP u stejného zaměstnavatele v tomto roce']
- const dpp=()=>DPPFields.map((_,i)=>Number(db.crewDpp?.[i])||0)
- const annual=()=>dpp().reduce((s,v)=>s+v,0)
- const totalH=(list)=>list.reduce((s,[a,b])=>s+(b-a)/60,0)
- const weekday=id=>{
-   const p=shifts.plan()
-   if(id==='DPP')return null
-   if(['A','B','C'].includes(id)){
-    if(shifts.key()!=='lean')return null
-    return shifts.assistants()[id].map(d=>totalH(d.map(([c,a,b])=>[a,b])))
-   }
-   if(id==='R1'||id==='R2')return shifts.access(p,['S1','S2','O','H1','H2']).map(d=>totalH(d.filter(([a])=>id==='R1'?a<720:a>=780)))
-   return shifts.access(p,[id]).map(totalH)
- }
- function annotate(row){
-  const week=weekday(row.id)
-  return {...row,week,weekly:week?week.reduce((s,n)=>s+n,0):null}
- }
- function edit(){
-  form('Obsazení pro rok 2028',`<div class="stack"><div class="note">Upravujete jen plán šesti křesel. Změny neovlivní evidenci zaměstnanců. Prázdné pole vrátí původní označení. Časy i rozpočty jsou přiřazené pozicím. Po změně jména zkontrolujte částku v Ekonomice.</div>
-  <div class="fields">${people().map(({id,where,name,named})=>`<label>${where}${id==='DPP'?' · provozní podpora':''}<input name="${id}" placeholder="${esc(name)}" value="${named?esc(name):''}" maxlength="64"></label>`).join('')}</div>
-  <div class="muted small">Jména v plánu jsou součástí vývozu CSV. Nepřidávejte žádné mzdové údaje.</div></div>`,v=>{
-    const names={},seen=new Set()
-    for(const [id,,initial] of roles){
-      const label=v[id].trim().replace(/\s+/g,' ')
-      const lower=(label||initial).toLocaleLowerCase('cs')
-      if(seen.has(lower))return toast('Každá z 11 pozic potřebuje jinou osobu.')
-      seen.add(lower)
-      if(label&&label!==initial)names[id]=label
-    }
-    db.crewNames=names;save('Obsazení týmu uloženo')
-  },'Uložit obsazení',true)
- }
- function hoursEdit(){
-  form('Rozsah DPP v roce 2028',`<div class="stack">
-   <p class="small muted">Odhad za celý kalendářní rok pro jednu osobu. Zahrňte i odpracované hodiny před otevřením kliniky.</p>
-   <div class="fields">${DPPFields.map((label,i)=>`<label>${label} (h)<input required type="number" step="0.25" min="0" max="8760" name="h${i}" value="${dpp()[i]}"></label>`).join('')}</div>
-   <div id="dppSum" class="note" aria-live="polite"></div></div>`,v=>{
-    db.crewDpp=DPPFields.map((_,i)=>+v['h'+i]);save('Hodiny DPP přepočteny')
-  },'Uložit hodiny')
-  const el=$('modalForm')
-  el.oninput=()=>{
-    const sum=DPPFields.reduce((s,_,i)=>s+Number(el.elements['h'+i].value),0)
-    $('dppSum').innerHTML=`<b>${num(sum)} h celkem</b> · ${dppLimit(sum)}`
-  }
-  el.oninput()
- }
- const dppLimit=n=>n>300?`<b class="bad">Překročení o ${num(n-300)} h</b>`:`Do 300 hodin zbývá ${num(300-n)} h`
- function dppPanel(){
-  return `<section class="card stack"><div class="between"><div><h2>Jedna dohoda o provedení práce</h2><p class="muted small">Administrativa, úklid a údržba · celý rok 2028</p></div><button class="btn sm" ${clinicListener("click",function(event){crew.hoursEdit()})}>${ic('clock-3')} Nastavit hodiny</button></div>
-   ${db.crewDpp?`<div class="box stack"><div class="between"><b>${num(annual())} h za rok</b><span>${dppLimit(annual())}</span></div><div class="progress"><i style="width:${Math.min(100,annual()/3)}%;background:${annual()>300?'var(--red)':'var(--accent)'}"></i></div><div class="small muted">${dpp().map((n,i)=>DPPFields[i]+' '+num(n)+' h').join(' · ')}</div></div>`:'<p class="small">Rozsah zatím není zadaný. Hodiny pro tyto tři činnosti se u jedné osoby sčítají.</p>'}
-   <p class="small muted">Podle <a href="https://ppropo.mpsv.cz/VII2Dohodaoprovedeniprace" target="_blank" rel="noopener noreferrer" class="link">současných pravidel MPSV</a> platí běžný limit 300 h za kalendářní rok u stejného zaměstnavatele, tedy v průměru 25 h za měsíc při celoroční práci. Pro rok 2028 ověřte aktuální pravidla. Hodiny zde nemění částku zadanou v Ekonomice.</p></section>`
- }
- function csv(){
-  const rows=[['Rozvrh','Pozice','Pracoviště','Obsazení','Po','Út','St','Čt','Pá','Přímá práce za týden (h)','DPP za rok (h)']]
-  for(const a of people().map(annotate))rows.push([shifts.name(),a.role,a.where,a.named?a.name:'K určení',...(a.week?a.week.map(num):Array(5).fill('')),a.week?num(a.weekly):'',a.id==='DPP'&&db.crewDpp?num(annual()):''])
-  downloadRows('Ambroz-tym-2028.csv',rows)
- }
- function summary(){
-  return `<div class="crewBanner between"><div><div class="row"><h2>Plán týmu 2028</h2><span class="pill green">11 osob · 10 v provozu + 1 DPP</span></div>
-  <p class="small">2 zubní lékaři · 1 ortodontistka · 2 hygienistky · 3 asistentky · 2 recepční · 1 osoba na DPP</p></div>
-  <button class="btn sm" ${clinicListener("click",function(event){go('crew')})}>Obsazení týmu ${ic('arrow-right')}</button></div>`
- }
-
- function printRoster(){
-  const p=shifts.plan('lean')
-  const s=shifts.assistants('lean')
-  const days=['Po','Út','St','Čt','Pá']
-  const fmt=([start,end])=>toTime(start)+'–'+toTime(end)
-  const show=list=>list.join('<br>')||'—'
-  const head=label=>`<thead><tr><th>${label}</th>${days.map(day=>`<th>${day}</th>`).join('')}<th>Hodin</th></tr></thead>`
-  const row=(id,desc,week,total)=>`<tr><td>${esc(name(id))}<small>${desc}</small></td>${week.map(x=>`<td>${x}</td>`).join('')}<td>${num(total)}</td></tr>`
-  const professional=id=>{
-    const week=shifts.access(p,[id])
-    return row(id,person(id).where,week.map(d=>show(d.map(fmt))),totalH(week.flat()))
-  }
-  const assistant=id=>row(id,'Asistence '+id,s[id].map(d=>show(d.map(([chair,a,b])=>`<strong>${chair}</strong> ${fmt([a,b])}`))),totalH(s[id].flat().map(([chair,a,b])=>[a,b])))
-  const desk=id=>{
-    const week=shifts.access(p,['S1','S2','O','H1','H2']).map(d=>d.filter(([a])=>id==='R1'?a<720:a>=780))
-    return row(id,person(id).where,week.map(d=>show(d.map(fmt))),totalH(week.flat()))
-  }
-  document.getElementById('planPrint')?.remove()
-  const sheet=document.createElement('section')
-  sheet.id='planPrint'
-  sheet.innerHTML=`<div class="between"><b>STOMATOLOGIE AMBROŽOVI</b><span>Plán od 1. 6. 2028 · 6 křesel</span></div>
-    <h1>Týdenní rozpis pro 11 osob</h1>
-    <p>Po–Čt 7:00–19:00 · Pá 7:00–16:00 · <b>Přestávka všech pracovišť 12:00–13:00</b></p>
-    <h2>Ordinační doba · 125 hodin</h2>
-    <table>${head('Pracoviště')}<tbody>${['S1','S2','O','H1','H2'].map(professional).join('')}</tbody></table>
-    <p>O1 a O2 obsluhuje stejná ortodontistka. Při ortodoncii pracují vždy dvě asistentky.</p>
-    <h2>Asistence u křesel · 91 hodin</h2>
-    <table>${head('Přiřazení')}<tbody>${['A','B','C'].map(assistant).join('')}</tbody></table>
-    <p>Dělené směny má A v úterý a ve čtvrtek, C ve středu. Zkontrolujte návaznost služeb v 15:30.</p>
-    <h2>Společná recepce · 52 hodin</h2>
-    <table>${head('Služba')}<tbody>${desk('R1')}${desk('R2')}</tbody></table>
-    <h2>Administrativa, úklid a údržba · 1 DPP</h2>
-    <p>${esc(name('DPP'))} · ${db.crewDpp?num(annual())+' h za rok 2028 včetně dalších dohod u stejného zaměstnavatele.':'Rozsah hodin podle dohody.'}</p>
-    <div class="printFoot"><b>Návrh pro běžný týden bez svátků.</b> Uvedené hodiny zahrnují přímou práci. Před nasazením doplňte čas na přípravu pracovišť, předávání a zastupování při absencích.</div>`
-  document.body.append(sheet)
-  window.addEventListener('afterprint',()=>sheet.remove(),{once:true})
-  window.print()
- }
-
-
- function view(){
-   const rows=people().map(annotate),st=shifts.totals(shifts.plan())
-   return `<div class="stack crewplan"><div class="cols3">${[['Péče o pacienty','5 odborníků',num(st.clinical)+' h týdně na 6 křeslech'],['Asistence a recepce','3 + 2 osoby',num(st.assist)+' h asistence a '+num(st.open)+' h recepce'],['Provozní podpora','1 osoba na DPP',db.crewDpp?num(annual())+' h za rok':'Administrativa, úklid a údržba']].map(([label,v,h])=>`<div class="card"><span class="small muted">${label}</span><div class="big">${v}</div><span class="small">${h}</span></div>`).join('')}</div>
-   <div class="card stack"><div class="between"><div><h2>Plánované obsazení · 11 osob</h2><p class="muted small">${shifts.name()} · běžný týden po otevření 1. června 2028</p></div>
-    <div class="row">${shifts.key()==='lean'?`<button class="btn sm" ${clinicListener("click",function(event){crew.printRoster()})}>${ic('printer')} Vytisknout týden</button>`:''}<button class="btn sm" ${clinicListener("click",function(event){crew.csv()})}>${ic('download')} CSV</button><button class="btn primary sm" ${clinicListener("click",function(event){crew.edit()})}>${ic('pencil')} Upravit obsazení</button></div></div>
-    ${shifts.status()}
-    <div class="tablewrap"><table id="crewList"><thead><tr><th>Jméno nebo pozice</th><th>Povolání</th><th>Služba</th><th>Hodin týdně</th></tr></thead><tbody>
-    ${rows.map(a=>`<tr><td class="${a.named?'bold':'muted'}">${esc(a.name)}${!a.named?'<span class="tiny muted" style="display:block">Jméno k doplnění</span>':''}</td><td>${a.role}</td><td>${a.where}</td><td class="bold">${a.week?num(a.weekly)+' h':a.id==='DPP'?'Dle dohody':'Bez přidělení'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted small">Jde o návrh přiřazení směn. Součty zahrnují přímou práci bez pauzy 12:00–13:00. U asistentek je konkrétní rozdělení dostupné ve variantě Tři asistentky. Plán nemění evidenci docházky ani dovolené.</p>
-    <div class="between"><button class="link" ${clinicListener("click",function(event){go('shifts')})}>Rozpis služeb ${ic('calendar-range')}</button><button class="link" ${clinicListener("click",function(event){finance.openTeam()})}>Náklady na tým ${ic('arrow-right')}</button></div>
-   </div>${dppPanel()}<p class="small muted">Současný tým najdete v části <button class="link" ${clinicListener("click",()=>go('staff'))}>Zaměstnanci</button>.</p></div>`
- }
- return {printRoster,people,person,name,view,edit,summary,csv,downloadRows,hoursEdit}
-})()
 
 
 ;
@@ -1895,8 +1433,6 @@ const crew=(()=>{
    const rows = hours=>hours.map((h,i)=>({h,rate:[4000,5000,1600][i],occ:80}))
    return {
      2:{rows:rows([120,120,80]),wages:490000,overhead:180000,variable:20},
-     6:{rows:rows([320,320,320]),wages:1330000,overhead:450000,variable:20},
-     investment:7200000
    }
  }
  function calc(mode){
@@ -1912,34 +1448,16 @@ const crew=(()=>{
    const cost = wages+overhead+variableFee
    return {amounts,hours,used,occupancy,revenue,variableFee,cost,net:revenue-cost}
  }
- const delta = n=>(n>0?'+':'')+money(n)
- function payback(){
-   const gain = calc(6).net-calc(2).net
-   if(!db.econ.investment) return ['Bez investice','Investice do rozšíření je nulová.']
-   if(gain<0.005) return ['Nevychází','Rozšíření nezvyšuje provozní výsledek.']
-   return [(db.econ.investment/gain<.1?'&lt; 0,1':num(Math.round(db.econ.investment/gain*10)/10))+' měs.',delta(gain)+' měsíčně proti 2 křeslům']
- }
  function capacity(s){
    const max=db.mode*160
    return s.hours===0?'Bez dostupných hodin bude obrat nulový.':s.hours>max?'Zadáno '+num(s.hours/db.mode)+' h na křeslo za měsíc. Zkontrolujte, zda máte personál a čas nad rámec modelových 160 h.':''
  }
  function metrics(s){
-   const [time,label] = payback()
    return [
      ['Měsíční obrat',money(s.revenue),num(s.used)+' z '+num(s.hours)+' h využito',''],
      ['Provozní výsledek',money(s.net),money(s.cost)+' měsíční náklady',s.net<0?'bad':'good'],
-     ['Návratnost rozšíření',time,label,'']
+     ['Obsazenost',num(s.occupancy)+' %','Využití dvou křesel','']
    ].map(([title,value,sub,cls])=>`<div class="card"><div class="small muted">${title}</div><div class="big ${cls}" style="margin:7px 0;font-size:clamp(20px,2.1vw,28px)">${value}</div><div class="small muted">${sub}</div></div>`).join('')
- }
- function comparison(){
-   const a = calc(2), b = calc(6)
-   return `<div class="tablewrap"><table><thead><tr><th>Za měsíc</th><th>2 křesla</th><th>6 křesel</th><th>Rozdíl</th></tr></thead><tbody>${[
-     ['Dostupné hodiny','hours'],['Využité hodiny','used'],['Obrat','revenue'],['Náklady','cost'],['Provozní výsledek','net']
-   ].map(([label,key],i)=>{
-     const f = i<2?v=>num(v)+' h':money
-     const d = b[key]-a[key]
-     return `<tr ${i===4?'class="bold"':''}><td>${label}</td><td>${f(a[key])}</td><td>${f(b[key])}</td><td class="${i===4?(d<0?'bad':'good'):''}">${d>0?'+':''}${f(d)}</td></tr>`
-   }).join('')}</tbody></table></div>`
  }
  function input(k,v,max=100000000,i=-1,aria='',step=1){
    return `<input type="number" min="0" max="${max}" step="${step}" required value="${v}" inputmode="${step<1?'decimal':'numeric'}" ${aria?'aria-label="'+aria+'"':''} ${clinicListener("input",function(event){econ.change(this,k,i)})} ${clinicListener("blur",function(event){econ.change(this,k,i,true)})}>`
@@ -1949,7 +1467,7 @@ const crew=(()=>{
  }
  function change(el,key,i,blur=false){
    const profile = db.econ[db.mode]
-   const target = key==='investment'?db.econ:i<0?profile:profile.rows[i]
+   const target = i<0?profile:profile.rows[i]
    if(!el.validity.valid){
      if(blur){
        el.value=target[key]
@@ -1961,7 +1479,7 @@ const crew=(()=>{
    persist()
    const s = calc(db.mode)
    const set = (id,html)=>{const e=document.getElementById('eco-'+id);if(e)e.innerHTML=html}
-   set('capacity',capacity(s));set('stats',metrics(s));set('compare',comparison());set('bar',bar(s))
+   set('capacity',capacity(s));set('stats',metrics(s));set('bar',bar(s))
    set('hours',num(s.hours)+' h');set('cost',money(s.cost));set('occ',num(s.occupancy)+' %')
    s.amounts.forEach((v,j)=>set('amount'+j,money(v)))
    if(key==='occ'){
@@ -1971,10 +1489,9 @@ const crew=(()=>{
  }
  function reset(){
    const mode=db.mode
-   confirmAction('Obnovit výchozí hodnoty pro '+(mode===6?'šest křesel včetně výše investice?':'dvě křesla?'),()=>{
+   confirmAction('Obnovit výchozí hodnoty pro dvě křesla?',()=>{
      const d=seed()
      db.econ[mode]=d[mode]
-     if(mode===6)db.econ.investment=d.investment
      save('Model obnoven')
    })
  }
@@ -2007,8 +1524,8 @@ const crew=(()=>{
      <div class="cols3" id="eco-stats">${metrics(s)}</div>
      <div class="eco-panels">
       <section class="card">
-       <div class="between"><h2>Kapacita a obrat</h2><span class="pill green">${mode===2?'2 křesla':'6 křesel'}</span></div>
-       <p class="eco-caption">Zadejte dostupné hodiny za celý měsíc. ${mode===2?'Rozdělte společnou kapacitu dvou křesel mezi tři obory.':'Sečtěte čas obou křesel v každém oboru.'}</p>
+       <div class="between"><h2>Kapacita a obrat</h2><span class="pill green">2 křesla</span></div>
+       <p class="eco-caption">Zadejte dostupné hodiny za celý měsíc. Rozdělte společnou kapacitu dvou křesel mezi tři obory.</p>
        <div class="between" style="margin-top:16px"><span class="small muted">Obsazenost všech oborů</span><div class="row">${[60,80,95].map(n=>`<button class="btn sm" ${clinicListener("click",function(event){econ.preset(n)})}>${n} %</button>`).join('')}</div></div>
        ${p.rows.map(({h,rate,occ},i)=>`<div class="eco-row">
         <div class="between" style="grid-column:1/-1"><h3><span class="eco-dot" style="background:${colors[i]}"></span>${specialties[i]}</h3><strong id="eco-amount${i}">${money(s.amounts[i])}</strong></div>
@@ -2024,14 +1541,10 @@ const crew=(()=>{
         <h2>Měsíční náklady</h2>
         ${costs.map(([k,label])=>`<label>${label}${input(k,p[k],k==='variable'?100:100000000,-1,'',k==='variable' ? 0.1 : 1)}</label>`).join('')}
         <div class="between"><span class="muted small">Náklady celkem</span><strong id="eco-cost">${money(s.cost)}</strong></div>
-        <div class="eco-foot"><h3 style="margin-bottom:12px">Rozšíření 2028</h3>
-        <label>Jednorázová investice (Kč)${input('investment',db.econ.investment,1000000000)}</label>
-        <p class="eco-caption">Návratnost je podíl investice a měsíčního zlepšení provozního výsledku po rozšíření ze dvou na šest křesel.</p></div>
       </section>
      </div>
      <section class="card">
-      <div class="between" style="margin-bottom:14px"><h2>Porovnání scénářů</h2><button class="btn sm" ${clinicListener("click",function(event){econ.reset()})}>Obnovit model pro ${mode===2?'2 křesla':'6 křesel'}</button></div>
-      <div id="eco-compare">${comparison()}</div>
+      <div class="between" style="margin-bottom:14px"><h2>Nastavení modelu</h2><button class="btn sm" ${clinicListener("click",function(event){econ.reset()})}>Obnovit model pro 2 křesla</button></div>
       <p class="eco-caption">Obrat vychází z využitých hodin a hodinové produkce každého oboru. Výsledek počítá pouze se zadanými náklady. Model předpokládá plný náběh provozu a nezahrnuje financování, odpisy ani daň z příjmů. Výchozí částky jsou ilustrační.</p>
      </section>
    </div>`
@@ -2076,10 +1589,10 @@ function download(filename,string,mime='text/plain;charset=utf-8'){
 function opt(v,title,sel){return `<option value="${esc(v)}" ${String(v)===String(sel)?'selected':''}>${esc(title)}</option>`}
 function staffLabel(s){return s.name+' · '+s.role+(s.archived?' · Neaktivní':'')}
 const pages=[
- ['Klinika',['home','Přehled','layout-dashboard','Přehled kliniky'],['agenda','Program ordinací','calendar-days','Program ordinací','Sdílená recepce · přestávka na oběd 12:00–13:00.'],['shifts','Směny 2028','calendar-range','Směny pro šest křesel','Od 1. června 2028 · pauza 12:00–13:00 na celé klinice.'],['crew','Obsazení 2028','users','Obsazení týmu 2028','Šest křesel · návrh směn pro Stomatologii Ambrožovi'],['tasks','Provozní úkoly','list-checks','Provozní úkoly','Společný přehled provozu a termínů. Osobní úkoly kolegům zadáte v Úkolníčku.']],
+ ['Klinika',['home','Přehled','layout-dashboard','Přehled kliniky'],['agenda','Program ordinací','calendar-days','Program ordinací','Sdílená recepce · přestávka na oběd 12:00–13:00.'],['tasks','Provozní úkoly','list-checks','Provozní úkoly','Společný přehled provozu a termínů. Osobní úkoly kolegům zadáte v Úkolníčku.']],
  ['Tým',['staff','Zaměstnanci','users','Zaměstnanci','Aktivní a neaktivní zaměstnanci kliniky.'],['hrtemplates','Vzory dokumentů','download','Vzory zaměstnaneckých dokumentů','Prázdné editovatelné vzory pro personální agendu.'],['sheets','Měsíční výkazy','calendar-check','Výkazy docházky','Měsíční formuláře pro zaměstnance a mzdovou účetní.'],['attendance','Docházka','clock-3','Docházka','Příchody, odchody a přestávky členů týmu.'],['leave','Dovolené','tree-palm','Dovolené','Žádosti a plánování nepřítomnosti v týmu.']],
  ['Provoz',['stock','Sklad','package','Sklad','Stav materiálu, minimální zásoby a doplňování.'],['devices','Přístroje a revize','stethoscope','Přístroje a revize','Termíny kontrol a servisní historie vybavení.']],
- ['Vedení',['economy','Ekonomika','chart-no-axes-combined','Ekonomický simulátor','Ukázková data pro srovnání provozu dvou a šesti křesel.'],['project','Rozšíření 2028','building-2','Rozšíření kliniky','Dvě křesla pro každý obor a jedna centrální recepce. Plánované otevření 1. června 2028.']]
+ ['Vedení',['economy','Ekonomika','chart-no-axes-combined','Ekonomický simulátor','Ukázková data pro provoz dvou křesel.']]
 ]
 const flat=pages.flatMap(g=>g.slice(1)), key='ambroz360.prototype.v1'
 let db,page='home',day=hours.nextOpen(today()),memOnly=false
@@ -2298,21 +1811,15 @@ document.addEventListener('visibilitychange',guard)
 setInterval(guard,30000)
 
 function save(msg){persist();closeModal();render();if(msg||memOnly)toast(memOnly?'Změny se zatím neuložily na server.':msg)}
-const viewDates={2:day,6:'2028-06-01'}
-function selectMode(n){
- if(db.mode===n)return
- viewDates[db.mode]=day;day=viewDates[n];db.mode=n;chair='';persist()
-}
-function go(p){if(p==='shifts'||p==='crew')selectMode(6);closeModal();toggleSide(false);page=p;render();window.scrollTo(0,0)}
+function go(p){if(!flat.some(x=>x[0]===p))p='home';closeModal();toggleSide(false);page=p;render();window.scrollTo(0,0)}
 function toggleSide(on){document.body.classList.toggle('open',on);$('rail').inert=!on&&innerWidth<=1060}
-function mode(n){if(db.mode===n)return;selectMode(n);if(n===2){if(page==='shifts'||page==='crew')page='home';finance.exitShifts()}save(n===6?'Scénář rozšíření na 6 křesel':'Současná kapacita 2 křesel')}
 function pickDay(d){if(!/^\d{4}-\d\d-\d\d$/.test(d)||d<'2020-01-01'||d>'2099-12-31')return toast('Vyberte datum od roku 2020 do 2099.');day=d;closeModal();render()}
 function dateBtn(){return `<button class="btn dateBtn" ${clinicListener("click",function(event){calendar()})}>${ic('calendar-days')} ${dateFmt(day,{day:'numeric',month:'long',year:'numeric'})}${ic('chevron-down')}</button>`}
 function calendar(){
  form('Datum programu',`<div class="stack"><label>Vybraný den<input type="date" name="date" value="${day}" min="2020-01-01" max="2099-12-31" required></label><div class="row">${[[-1,'Včera'],[0,'Dnes'],[1,'Zítra']].map(([n,s])=>`<button type="button" class="btn sm" ${clinicListener("click",function(event){pickDay(addDays(today(),n))})}>${s}</button>`).join('')}</div></div>`,v=>pickDay(v.date),'Zobrazit den')
 }
 function quick(arr){return `<div class="stack" style="gap:10px">${arr.map(([icon,title,action])=>`<button class="quick" ${clinicListener("click",action)}>${ic(icon)}<span>${esc(title)}</span>${ic('chevron-right')}</button>`).join('')}</div>`}
-function addMenu(){modal('Rychlé přidání',quick([['calendar-plus','Nová návštěva',()=>editVisit()],['list-plus','Nový úkol',()=>editTask()],['clock','Záznam docházky',()=>team.editEntry()],['tree-palm','Žádost o dovolenou',()=>team.editLeave()],['user-plus','Nový zaměstnanec',()=>team.editStaff()],['flag','Milník rozšíření',()=>editTask(null,true)]]))}
+function addMenu(){modal('Rychlé přidání',quick([['calendar-plus','Nová návštěva',()=>editVisit()],['list-plus','Nový úkol',()=>editTask()],['clock','Záznam docházky',()=>team.editEntry()],['tree-palm','Žádost o dovolenou',()=>team.editLeave()],['user-plus','Nový zaměstnanec',()=>team.editStaff()]]))}
 function alerts(){
  const items=[],add=(n,ico,title,action)=>{if(n)items.push([ico,title+' ('+n+')',action])}
  add(db.tasks.filter(t=>!t.project&&!t.done&&t.due<=today()).length,'list-checks','Úkoly k dnešku i po termínu',()=>{taskFilter='open';go('tasks')})
@@ -2326,8 +1833,8 @@ function alerts(){
 function notifications(){let a=alerts();modal('Upozornění',a.length?quick(a):'<div class="empty">Vše je vyřízeno.</div>')}
 function info(){
  modal('AMBROŽ 360°',`<div class="stack"><p><b>Stomatologie Ambrožovi · Mohelnice</b><br>Portál 2.1 pro vedení kliniky</p>
- <div class="note">Do modelového programu zadávejte pouze smyšlená data. Samostatné výkazy pro zaměstnance najdete v sekci Měsíční výkazy. Obsazení týmu v plánu na rok 2028 vedete samostatně. Přihlášení a oprávnění spravujete na portálu kliniky. Napojení na Hobosoft není aktivní. Objednávky se nikam neodesílají.</div>
- <div><h3>Jak si vyzkoušet provoz</h3><p class="muted small" style="margin-top:7px">Přepínač křesel mění program a ekonomický model. Pro šest křesel vybíráte v části Směny 2028 i vlastní časy. Volba směn platí pro program a ekonomiku. Evidence zaměstnanců, docházka a dovolené zůstávají stejné v obou režimech. Při objednávání je vyhrazená pauza na oběd od 12 do 13 hodin. O víkendech a českých svátcích počítáme se zavřenou ordinací. Graf vychází z cen v programu, nikoli z přijatých plateb. Simulátor počítá samostatně podle vašich předpokladů.</p></div>
+ <div class="note">Do modelového programu zadávejte pouze smyšlená data. Samostatné výkazy pro zaměstnance najdete v sekci Měsíční výkazy. Přihlášení a oprávnění spravujete na portálu kliniky. Napojení na Hobosoft není aktivní. Objednávky se nikam neodesílají.</div>
+ <div><h3>Jak si vyzkoušet provoz</h3><p class="muted small" style="margin-top:7px">Program i ekonomický model počítají se dvěma křesly. Při objednávání je vyhrazená pauza na oběd od 12 do 13 hodin. O víkendech a českých svátcích počítáme se zavřenou ordinací. Graf vychází z cen v programu, nikoli z přijatých plateb. Simulátor počítá samostatně podle vašich předpokladů.</p></div>
  <div><h3>Ukládání dat</h3><p class="muted small">Provozní údaje a přehledy pro zaměstnance se ukládají na server. Šifrované scénáře ekonomiky zůstávají v tomto prohlížeči. Rozpracované výkazy ukládá portál odděleně podle účtů. Samostatné soubory HTML fungují bez přihlášení a bez synchronizace.</p></div>
  <div class="row"><a class="btn primary" href="/">Portál kliniky</a><a class="btn" href="/#ucty">Účty a oprávnění</a></div></div>`)
 }
@@ -2344,13 +1851,12 @@ function render(){
  let cnt=db.tasks.filter(t=>!t.done&&!t.project).length
  $('rail').innerHTML=`<button class="brand" ${clinicListener("click",function(event){go('home')})}>${logo}</button><nav>${pages.map(([name,...items])=>`<div class="group">${name}</div>${items.map(([id,text,icon])=>`<button class="navitem ${id===page?'on':''}" ${clinicListener("click",function(event){go(id)})} ${id===page?'aria-current="page"':''}>${ic(icon)} ${text}${id==='economy'?'<span class="badge">'+ic('lock-keyhole')+'</span>':''}${id==='tasks'&&cnt?`<span class="badge">${cnt}</span>`:''}</button>`).join('')}`).join('')}</nav><div class="foot"><a href="/" class="navitem">${ic('arrow-left')} Portál kliniky</a><a href="/#obedy" class="navitem">${ic('utensils')} Obědy</a><a href="/#ucty" class="navitem">${ic('shield-check')} Účty a oprávnění</a><button class="navitem" ${clinicListener("click",function(event){info()})}>${ic('settings')} Nastavení a pomoc</button><button class="demoflag" ${clinicListener("click",function(event){info()})}><i class="dot"></i> ${memOnly?'Bez ukládání':'Zkušební provoz'}</button></div>`
  $('top').innerHTML=`<div class="row"><button id="menu" class="iconbtn" aria-label="Navigace" ${clinicListener("click",function(event){toggleSide(true)})}>${ic('menu')}</button><button class="clinic" ${clinicListener("click",function(event){info()})}>${ic('hospital')} Stomatologie Ambrožovi</button></div>
- <div class="topright"><div class="mode">${[2,6].map(n=>`<button ${clinicListener("click",function(event){mode(n)})} aria-pressed="${db.mode===n}" class="${db.mode===n?'sel':''}">${n===2?'2 křesla':'6 křesel <em style="font-style:normal">· 2028</em>'}</button>`).join('')}</div>
+ <div class="topright"><span class="pill">2 křesla</span>
  <button class="iconbtn bell" aria-label="Upozornění" ${clinicListener("click",function(event){notifications()})}>${ic('bell')}${alerts().length?'<i></i>':''}</button><div class="vr"></div><button class="profile" ${clinicListener("click",function(event){adminMenu()})}><span class="avatar">SA</span><span><b>Správce</b><br><small>Vedení kliniky</small></span>${ic('chevron-down')}</button></div>`
  let daily=['home','agenda'].includes(page)
- let subtitle=page==='home'?cap(dateFmt(day,{weekday:'long'}))+' · '+(db.mode===2?'Současný provoz':'Od 1. 6. 2028 · '+shifts.name())+' · Ukázková data':meta[4]
- if(db.mode===6&&['attendance','leave','tasks'].includes(page))subtitle+=' Tato evidence je nezávislá na plánu 2028.'
+ let subtitle=page==='home'?cap(dateFmt(day,{weekday:'long'}))+' · Současný provoz · Ukázková data':meta[4]
  let head=`<nav class="clinicLinks" aria-label="Portál"><a href="/">${ic('arrow-left')} Zpět na portál</a><a href="/#ukolnicek">${ic('clipboard-list')} Úkolníček</a><a href="/#chat">${ic('messages-square')} Chat</a></nav><div class="between pageHead"><div><h1>${meta[3]}</h1><p>${subtitle}</p></div>${daily?`<div class="row">${dateBtn()}<button class="btn primary" ${clinicListener("click",function(event){if(page==='home')addMenu();else editVisit()})}>${ic('plus')} ${page==='home'?'Přidat':'Návštěva'}</button></div>`:''}</div>`
- const view=({home:dashboard,agenda:agenda,shifts:shifts.view,tasks:tasks,project:tasks,staff:team.view,crew:crew.view,hrtemplates:hrTemplatesView,sheets:timesheets.view,attendance:team.view,leave:team.view,stock:ops.view,devices:ops.view,economy:finance.view})[page]
+ const view=({home:dashboard,agenda:agenda,tasks:tasks,staff:team.view,hrtemplates:hrTemplatesView,sheets:timesheets.view,attendance:team.view,leave:team.view,stock:ops.view,devices:ops.view,economy:finance.view})[page]
  $('main').innerHTML=head+(page==='attendance'?`<div style="display:grid;margin-bottom:16px">${timesheets.banner()}</div>`:'')+view(page)
  if(page==='stock')clinicStock.mount()
 }
@@ -2358,14 +1864,14 @@ function render(){
 
 ;
 
-window.finance={openTeam(){go('economy')},openShifts(){go('shifts')},exitShifts(){},view(){return `<div class="stack"><div class="note">Ukázková ekonomika bez účetních údajů kliniky</div>${econ.view()}</div>`}}
+window.finance={openTeam(){go('economy')},view(){return `<div class="stack"><div class="note">Ukázková ekonomika bez účetních údajů kliniky</div>${econ.view()}</div>`}}
 
 
 
 ;
 
 let chair=''
-const chairs=()=>db.mode===2?['K1','K2']:['O1','O2','S1','S2','H1','H2']
+const chairs=()=>['K1','K2']
 const treatments=['Preventivní prohlídka','Dentální hygiena','Kontrola rovnátek','Bílá výplň','Ortodontická konzultace','Endodontické ošetření','Vstupní vyšetření','Nasazení rovnátek','Kontrola hygieny']
 const visitSpecs={S:'Stomatologie',H:'Dentální hygiena',O:'Ortodoncie'}
 const typesFor=spec=>({S:[0,3,5,6],H:[1,8],O:[2,4,7]})[spec[0]]||[]
@@ -2479,9 +1985,7 @@ function visitTimeline(){
  }).join('')}</div></div>
  <div class="between small"><div class="row"><span class="pill green">Potvrzeno</span><span class="pill amber">Žádost o změnu</span><span class="pill blue">Bez potvrzení</span></div></div>
  <div class="muted small">Světlé mezery označují volné křeslo, šrafování čas mimo ordinaci. Přestávka je od 12:00 do 13:00.</div>
- ${db.mode===6?`<div class="box small"><h3>O1 a O2 · jedna ortodontistka a dvě asistentky</h3>
- <p style="margin-top:5px"><b style="color:#492a81">Fialová čára</b> vyznačuje čas lékařky. Model jí vyhrazuje prvních 15 minut každé návštěvy, u kratších celý termín. Zbývající čas představuje obsazení křesla s asistencí. Jde o předpoklad pro plánování kapacity.</p>
- <p class="muted" style="margin-top:6px">Ukázkové návštěvy na O1 a O2 mají začátky posunuté o 15 minut. Za celou hodinu společně obsadí 75 minut křesel. Plánovaný obrat je součet modelových cen návštěv. Ekonomický simulátor počítá samostatně.</p></div>`:''}</div>`
+ </div>`
 }
 function visitClosed(){
  let next=addDays(day,1)
@@ -2493,7 +1997,6 @@ function agenda(p){
  const need=plan.issues.size,open=hours.capacity(day)>0
  const visible=list.filter(x=>!chair||x.chair===chair)
  return `<div class="stack">
- ${db.mode===6?`<div class="between small"><span class="muted">Směny · <b>${esc(shifts.name())}</b></span><button class="link" ${clinicListener("click",function(event){go('shifts')})}>Plán směn ${ic('arrow-right')}</button></div>`:''}
  ${open?'':visitClosed()}
  ${need?`<div class="note"><strong>Nutné přeobjednání · ${need}</strong><p>Tyto návštěvy jsou mimo platný rozvrh nebo se překrývají s jinou rezervací. Zůstávají v seznamu bez započtení do statistik.</p></div>`:''}
  <div class="cols3">${[['Plánovaný obrat',money(m[0])],['Aktivní návštěvy',m[1]],['Vytížení křesel',m[2]+' %']].map(([title,value])=>`<div class="card"><div class="muted small">${title}</div><div class="big">${value}</div></div>`).join('')}</div>
@@ -2594,14 +2097,9 @@ function availableTimes(id){
 ;
 
 let taskFilter='open'
-const milestone='2028-06-01'
 function taskSeed(){
- const items=[['Objednat materiál na hygienu',0],['Potvrdit termín servisní kontroly',0],['Připravit podklady pro účetní',1],['Projednat návrh nové recepce',3],['Zkontrolovat expirace materiálu',7],['Aktualizovat ceník',-3,true]]
- const phases=[['Rozvržení šesti křesel','2027-01-15',true,45000],['Návrh centrální recepce','2027-02-28',true,25000],['Ověřit integraci s Hobosoftem','2027-03-30',false,40000],['Financování a smlouvy','2027-05-01',false,65000],['Objednat vybavení ordinací','2027-11-15',false,4000000],['Dokončit stavební úpravy','2028-02-29',false,2500000],['Instalace techniky a IT','2028-04-15',false,425000],['Nábor a školení týmu','2028-05-10',false,75000],['Kontrola provozních podmínek','2028-05-15',false,15000],['Zkušební provoz a otevření',milestone,false,10000]]
- return [...items,...phases].map(([title,due,done=false,budget=0])=>({id:uid(),title,person:'',project:typeof due==='string',due:typeof due==='string'?due:addDays(today(),due),done,budget,cost:done?budget:0}))
-}
-function milestones(){const a=db.tasks.filter(t=>t.project),n=a.filter(t=>t.done).length
- return {n,total:a.length,pct:a.length?Math.round(100*n/a.length):0,budget:a.reduce((s,t)=>s+t.budget,0),cost:a.reduce((s,t)=>s+t.cost,0)}
+ const items=[['Objednat materiál na hygienu',0],['Potvrdit termín servisní kontroly',0],['Připravit podklady pro účetní',1],['Zkontrolovat expirace materiálu',7],['Aktualizovat ceník',-3,true]]
+ return items.map(([title,due,done=false])=>({id:uid(),title,person:'',project:false,due:addDays(today(),due),done,budget:0,cost:0}))
 }
 function taskList(project,compact=false){
  const list=db.tasks.filter(t=>t.project===project&&(compact?!t.done:project||taskFilter==='all'||(taskFilter==='done')===t.done)).sort((a,b)=>a.due.localeCompare(b.due))
@@ -2614,18 +2112,16 @@ function taskList(project,compact=false){
  ${compact?`<span class="avatar ${person?'sky':''}" title="${esc(name)}">${esc(name.split(' ').map(s=>s[0]).join('').slice(0,2))}</span>`:`<button class="iconbtn" aria-label="Upravit" ${clinicListener("click",function(event){editTask(t.id)})}>${ic('pencil')}</button><button class="iconbtn bad" aria-label="Smazat" ${clinicListener("click",function(event){confirmAction('Opravdu odstranit položku?',()=>removeTask(t.id))})}>${ic('trash-2')}</button>`}
  </div>`}).join('')||'<div class="empty">Pro tento výběr tu nic není.</div>'
 }
-function tasks(p){
- const pr=p==='project',m=milestones()
- return `<div class="stack">${pr?`<div class="cols3"><div class="card"><span class="small muted">Splněné milníky</span><div class="big">${m.n} / ${m.total}</div><div style="margin-top:8px" class="progress"><i style="width:${m.pct}%"></i></div></div><div class="card"><span class="small muted">Rozpočet projektu</span><div class="big">${money(m.budget)}</div></div><div class="card"><span class="small muted">Uhrazeno</span><div class="big ${m.cost>m.budget?'bad':''}">${money(m.cost)}</div></div></div>`:''}
- <div class="card"><div class="between" style="margin-bottom:13px">${pr?'<h2>Milníky projektu</h2>':`<select aria-label="Stav úkolů" ${clinicListener("change",function(event){taskFilter=this.value;render()})}>${['open','done','all'].map((s,i)=>opt(s,['K vyřízení','Hotové','Všechny úkoly'][i],taskFilter)).join('')}</select>`}<button class="btn primary" ${clinicListener("click",function(event){editTask(null,pr)})}>${ic('plus')} ${pr?'Nový milník':'Nový úkol'}</button></div>${taskList(pr)}</div>
- ${pr?'<p class="muted small">Modelový rozpočet je součtem milníků. Změny neovlivní investici v ekonomickém simulátoru.</p>':''}</div>`
+function tasks(){
+ return `<div class="stack">
+ <div class="card"><div class="between" style="margin-bottom:13px"><select aria-label="Stav úkolů" ${clinicListener("change",function(event){taskFilter=this.value;render()})}>${['open','done','all'].map((s,i)=>opt(s,['K vyřízení','Hotové','Všechny úkoly'][i],taskFilter)).join('')}</select><button class="btn primary" ${clinicListener("click",function(event){editTask()})}>${ic('plus')} Nový úkol</button></div>${taskList(false)}</div>
+ </div>`
 }
-function editTask(id,pr=false){
- const t=db.tasks.find(x=>x.id===id)||{id:uid(),title:'',person:'',due:pr?milestone:today(),project:pr,done:false,budget:0,cost:0}
- form(id?'Upravit položku':t.project?'Nový milník':'Nový úkol',`<div class="fields"><label class="full">Název<input name="title" value="${esc(t.title)}" maxlength="95" required></label>
+function editTask(id){
+ const t=db.tasks.find(x=>x.id===id)||{id:uid(),title:'',person:'',due:today(),project:false,done:false,budget:0,cost:0}
+ form(id?'Upravit položku':'Nový úkol',`<div class="fields"><label class="full">Název<input name="title" value="${esc(t.title)}" maxlength="95" required></label>
  <label>Odpovídá<select name="person">${opt('','Nepřiřazeno',t.person)}${db.team.staff.filter(s=>!s.archived||s.id===t.person).map(s=>opt(s.id,staffLabel(s),t.person)).join('')}</select></label>
  <label>Termín<input type="date" name="due" required value="${t.due}" min="2020-01-01" max="2099-12-31"></label>
- ${t.project?`<label>Rozpočet v Kč<input type="number" min="0" max="999999999" required name="budget" value="${t.budget}"></label><label>Uhrazeno v Kč<input type="number" min="0" max="999999999" required name="cost" value="${t.cost}"></label>`:''}
  <label class="row"><input type="checkbox" name="done" ${t.done?'checked':''}> Splněno</label></div>`,v=>{
  if(!v.title.trim())return toast('Vyplňte název.')
  Object.assign(t,{...v,done:!!v.done,title:v.title.trim(),cost:+v.cost||0,budget:+v.budget||0})
@@ -2689,191 +2185,6 @@ const timesheets=(()=>{
 
 
 ;
-// Compiled in the administrator's app only. The server assigns access per module.
-// Never serialize admin rows, reuse admin markup or read visits, payroll or leave notes.
-function employeeModules(user, db) {
-  const arr = x => Array.isArray(x) ? x.filter(a => a && typeof a === 'object') : []
-  const six = db?.mode === 6
-  const now = today()
-  const dates = ['Po','Út','St','Čt','Pá']
-  const staff = arr(db?.team?.staff).filter(s => !s.archived)
-  const safeDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && addDays(d, 0) === d
-  const byDate = k => (a,b) => (safeDate(a[k]) ? a[k] : '~').localeCompare(safeDate(b[k]) ? b[k] : '~')
-  const date = d => safeDate(d) ? cz(d) : 'Bez termínu'
-  const wd = d => new Date(d + 'T12:00:00Z').getUTCDay() - 1
-  const clock = n => Number.isInteger(n) && n >= 0 && n <= 1440 ? pad(Math.floor(n / 60)) + ':' + pad(n % 60) : '—'
-  const range = (a,b) => clock(a) + '–' + clock(b)
-  const ranges = blocks => blocks.map(([a,b]) => range(a,b)).join(' · ') || '—'
-  const asNum = value => Number.isFinite(value) && value >= 0 && value <= 999999 ? num(value) : '—'
-
-  // Names of staff, roles, materials, devices and rooms must be public labels.
-  // Drop suspicious values in their entirety. All text is also escaped at the output boundary.
-  function label(value, fallback = '') {
-    if (typeof value !== 'string') return fallback
-    const text = value.normalize('NFKC').replace(/\s+/g,' ').trim()
-    const simple = text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
-    const privateText = /@|[<>\p{Cf}\p{Cc}€$]|https?:|www\.|(?:\D*\d){5}|pacient|telefon|mobil|rodne cislo|diagno|nemoc|neschop|lecb|osetren|vysetren|mzd|plat\b|odmen|salary|rozpoc|naklad|\bczk\b|\bkc\b/iu
-    return text && text.length <= 96 && !privateText.test(simple) ? text : fallback
-  }
-  const stack = html => '<div class="stack">' + html + '</div>'
-  const empty = text => '<div class="empty">' + esc(text) + '</div>'
-  const hint = text => '<p class="muted small">' + esc(text) + '</p>'
-  const note = text => '<div class="note">' + esc(text) + '</div>'
-  const line = (title,detail,tag,color) => '<div class="line"><div><b>' + esc(title) +
-    '</b><div class="muted small">' + esc(detail) + '</div></div><span class="pill ' +
-    (['green','amber','red','blue'].includes(color) ? color : 'blue') + '">' + esc(tag) + '</span></div>'
-  function table(fields,rows) {
-    const cells = (values,tag) => values.map(v => '<' + tag + '>' + esc(v) + '</' + tag + '>').join('')
-    return '<div class="tablewrap"><table><thead><tr>' + cells(fields,'th') +
-      '</tr></thead><tbody>' + rows.map(row => '<tr>' + cells(row,'td') + '</tr>').join('') + '</tbody></table></div>'
-  }
-  const list = (items, render, limit = 60) => items.slice(0,limit).map(render).join('') +
-    (items.length > limit ? hint('Zobrazeno ' + limit + ' z ' + items.length + ' položek.') : '')
-  const people = () => crew.people().map(p => ({
-    id:p.id, name:label(p.name,'Člen týmu'), role:label(p.role,'Člen týmu'),
-    where:label(p.where), named:p.named === true
-  }))
-
-  function agenda() {
-    const start = six && now < '2028-06-01' ? '2028-06-01' : now
-    const rows = []
-    const fields = six ? ['Den','Stomatologie 1','Stomatologie 2','Ortodoncie 1 a 2','Hygiena 1','Hygiena 2']
-                       : ['Den','Stomatologie','Ortodoncie','Hygiena']
-    const groups = six ? [['S1','S'],['S2','S'],['O1','O'],['H1','H'],['H2','H']]
-                       : [['K1','S'],['K2','O'],['K2','H']]
-    for (let i=0; i<14; i++) {
-      const d = addDays(start,i), weekday = wd(d)
-      if (!dates[weekday]) continue
-      const holiday = hours.closed(d)
-      rows.push([dates[weekday] + ' ' + shortDate(d) + (holiday ? ' · svátek' : ''), ...groups.map(([chair,spec]) =>
-        holiday ? '—' : ranges(hours.blocks(d,chair).filter(b => b.spec === spec).map(b => [b.start,b.end])))])
-    }
-    const title = six ? 'Plán pro šest křesel' : 'Ordinační doba'
-    return stack(note(title + ' · ' + date(start) + ' – ' + date(addDays(start,13))) +
-      hint('Oběd je každý den od 12:00 do 13:00. O víkendech a svátcích je zavřeno.') +
-      table(fields,rows) + hint(six ? 'Jedna ortodontistka pracuje u obou křesel s asistentkami.' :
-        'Stomatologie využívá ordinaci 1. Ortodoncie a hygiena se střídají v ordinaci 2.'))
-  }
-
-  function rota() {
-    const p = shifts.plan(), ids = ['S1','S2','O','H1','H2']
-    const names = new Map(people().map(a => [a.id,a.name]))
-    const clinics = ['Stomatologie 1','Stomatologie 2','Ortodoncie 1 a 2','Hygiena 1','Hygiena 2']
-    const open = shifts.access(p,ids)
-    const rows = ids.map((id,i) => [clinics[i],names.get(id),...shifts.access(p,[id]).map(ranges)])
-    for (const id of ['R1','R2']) {
-      rows.push([id === 'R1' ? 'Recepce ráno' : 'Recepce odpoledne',names.get(id),
-        ...open.map(blocks => ranges(blocks.filter(([a]) => id === 'R1' ? a < 720 : a >= 780)))])
-    }
-    let html = note('Návrh směn od 1. 6. 2028 · ' + shifts.name()) +
-      hint('Běžný týden bez svátků. Obědová pauza 12:00–13:00 platí i pro recepci.') +
-      table(['Pracoviště','Obsazení',...dates],rows)
-    if (shifts.key() === 'lean') {
-      const assignments = shifts.assistants()
-      html += hint('Asistence u křesel · S znamená stomatologii, O ortodoncii.') +
-        table(['Asistence','Obsazení',...dates],['A','B','C'].map(id => [id,names.get(id),
-          ...assignments[id].map(day => day.map(([chair,a,b]) => chair + ' ' + range(a,b)).join(' · ') || '—')]))
-    } else {
-      html += hint('Pro tuto variantu zatím není jmenný rozpis asistence.')
-    }
-    return stack(html)
-  }
-
-  function stock() {
-    const low = x => x.qty <= x.min
-    const order = x => Number.isFinite(x.order) && x.order > 0
-    const priority = x => low(x) && !order(x) ? 0 : order(x) ? 1 : 2
-    const items = arr(db?.ops?.stock).sort((a,b) => priority(a) - priority(b))
-    if (!items.length) return empty('Ve skladu zatím nejsou žádné položky.')
-    return stack(hint('K objednání ' + items.filter(x => priority(x) === 0).length +
-      ' · již objednáno ' + items.filter(order).length) + list(items, x => {
-        const unit = label(x.unit,'ks')
-        const title = x.name === 'Bryndáky pro pacienty' ? 'Bryndáky' : label(x.name,'Materiál')
-        return line(title, 'Skladem ' + asNum(x.qty) + ' ' + unit + ' · minimum ' + asNum(x.min) + ' ' + unit,
-          order(x) ? 'Objednáno ' + asNum(x.order) + ' ' + unit : low(x) ? 'Doplnit' : 'Dostatek',
-          order(x) ? 'blue' : low(x) ? 'amber' : 'green')
-      }))
-  }
-
-  function devices() {
-    const items = arr(db?.ops?.devices).sort(byDate('next'))
-    if (!items.length) return empty('Zatím nejsou evidovány žádné přístroje.')
-    return stack(hint('Nejbližší revize · stav k ' + date(now)) + list(items,x => {
-      const valid = safeDate(x.next), late = valid && x.next < now, soon = valid && x.next <= addDays(now,30)
-      return line(label(x.name,'Přístroj'),label(x.room,'Bez umístění') + ' · ' + date(x.next),
-        !valid ? 'Bez data' : late ? 'Po termínu' : soon ? 'Do 30 dnů' : 'Plánováno',
-        !valid ? 'blue' : late ? 'red' : soon ? 'amber' : 'green')
-    }))
-  }
-
-  // Free-text task titles can include patient names. Only known public titles are
-  // reproduced. Other entries get a category, assignee and due date.
-  const publicTitles = new Set([
-    'Objednat materiál na hygienu','Potvrdit termín servisní kontroly','Připravit podklady pro účetní',
-    'Projednat návrh nové recepce','Zkontrolovat expirace materiálu','Aktualizovat ceník',
-    'Rozvržení šesti křesel','Návrh centrální recepce','Ověřit integraci s Hobosoftem',
-    'Financování a smlouvy','Objednat vybavení ordinací','Dokončit stavební úpravy',
-    'Instalace techniky a IT','Nábor a školení týmu','Kontrola provozních podmínek','Zkušební provoz a otevření'
-  ])
-  function taskName(t) {
-    if (publicTitles.has(t.title)) return t.title
-    const title = label(t.title).toLowerCase()
-    if (/materiál|sklad|zásob|expirac/.test(title)) return 'Sklad a materiál'
-    if (/servis|reviz|přístroj|vybaven/.test(title)) return 'Přístroje a vybavení'
-    if (/recepc/.test(title)) return 'Recepce'
-    if (/školení|nábor|směn/.test(title)) return 'Organizace týmu'
-    if (/úklid|dezinfek|steriliz/.test(title)) return 'Úklid a sterilizace'
-    return t.project ? 'Milník rozšíření' : 'Provozní úkol'
-  }
-  function tasks(project) {
-    const items = arr(db?.tasks).filter(t => !!t.project === project && (project || !t.done)).sort(byDate('due'))
-    if (!items.length) return empty(project ? 'Zatím nejsou naplánovány žádné milníky.' : 'Všechny úkoly jsou vyřízené.')
-    const done = items.filter(t => t.done).length
-    const info = project ? note('Rozšíření na šest křesel od 1. 6. 2028 · hotovo ' + done + ' z ' + items.length) :
-      hint('K vyřízení ' + items.length + ' · stav k ' + date(now))
-    return stack(info + list(items,t => {
-      const owner = staff.find(s => s.id && s.id === t.person)
-      const late = safeDate(t.due) && t.due < now
-      return line(taskName(t),label(owner?.role,'Nepřiřazeno') + ' · ' + date(t.due),
-        t.done ? 'Hotovo' : late ? 'Po termínu' : 'K vyřízení',t.done ? 'green' : late ? 'red' : 'blue')
-    }) + (items.some(t => !publicTitles.has(t.title)) ? hint('U vlastních úkolů se zobrazuje pouze oblast. Podrobnosti sdělí vedoucí.') : ''))
-  }
-
-  function leave() {
-    const active = new Set(staff.map(s => s.id).filter(Boolean))
-    const items = arr(db?.team?.leave).filter(x => x.status === 'approved' && active.has(x.person) &&
-      safeDate(x.start) && safeDate(x.end) && x.end >= now && x.start <= x.end)
-    const rows = []
-    for (let i=0; i<90 && items.length; i++) {
-      const d = addDays(now,i)
-      if (!dates[wd(d)] || hours.closed(d)) continue
-      const n = new Set(items.filter(x => x.start <= d && d <= x.end).map(x => x.person)).size
-      if (n) rows.push([dates[wd(d)],date(d), n])
-    }
-    return stack(hint('Schválené absence v pracovních dnech · ' + date(now) + ' – ' + date(addDays(now,89))) +
-      (rows.length ? table(['Den','Datum','Počet nepřítomných'],rows) : empty('Na toto období není schválena žádná absence.')))
-  }
-
-  function roster() {
-    if (six) {
-      const plan = people()
-      return stack(note('Plán obsazení od 1. 6. 2028 · ' + plan.length + ' pozic') +
-        list(plan,p => line(p.name,p.where,p.named ? p.role : 'Bez jména',p.named ? 'blue' : 'amber')))
-    }
-    const current = people().filter(p => ['S1','O','H1','A','C','R1'].includes(p.id))
-    if (!current.length) return empty('V týmu zatím nejsou uvedeni žádní zaměstnanci.')
-    return stack(hint('Tým kliniky · ' + current.length + ' osob') +
-      table(['Jméno','Pozice'],current.map(p => [p.name,p.role])))
-  }
-
-  // A missing scheduling helper must not prevent the rest of the portal from saving.
-  const modules = {agenda, shifts:rota, stock, devices, tasks:() => tasks(false), leave, team:roster, project:() => tasks(true)}
-  return Object.fromEntries(Object.entries(modules).map(([key,build]) => {
-    try { return [key,build()] }
-    catch { return [key,empty('Podklady pro tuto část zatím nejsou k dispozici.')] }
-  }))
-}
-
 ;
 
 let period=14
@@ -2919,35 +2230,17 @@ function chart(){
 function agendaCard(){
  return `<div class="card upcoming"><div class="between"><h2>${day===today()?'Dnešní program':'Program dne'}</h2><button class="link" ${clinicListener("click",function(event){chair='';go('agenda')})}>Zobrazit vše ${ic('arrow-right')}</button></div><div style="margin-top:11px">${activeVisits().slice(0,5).map(v=>`<button class="visit" ${clinicListener("click",function(event){visitDetail(v.id)})}><b>${toTime(v.start)}</b><div class="visitname" style="border-color:${[1,8].includes(v.code)?'#ad8957':[2,4,7].includes(v.code)?'#a186e9':'#b0ada7'}"><b>${esc(v.name)}</b><small>${treatments[v.code]}</small></div>${roomTag(v)}</button>`).join('')||'<div class="empty">Na tento den nejsou naplánované návštěvy.</div>'}</div></div>`
 }
-function projectCard(){
- const m=milestones()
- return `<button class="card project" ${clinicListener("click",function(event){go('project')})}>
- <svg viewBox="0 0 250 210" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">
- <g opacity=".32"><path d="M10 105L260 28M16 58L240 142M0 166L258 115M115 0V204M33 87V207M187 32V209M0 186L251 154M10 138L260 71M26 50L230 10"/><circle cx="153" cy="99" r="87"/><circle cx="153" cy="99" r="106"/></g>
- <path d="M12 194V124L75 105V60L168 25L256 59V207M75 60L155 85V199M155 85L256 56M75 105L155 124L252 103M13 124L111 142V201M111 142L150 131L251 152M155 127V135M155 140L251 121M168 25V16M75 70L155 94L252 68M75 95L155 115L252 93M75 98L155 118L252 96M75 73L155 97L252 71M13 133L111 150L150 139L251 159M12 173L111 185L150 179L253 191M12 181L111 192L150 186L253 198"/>
- <path d="M84 76V97M105 82V102M127 89V108M149 95V113M163 95V114M187 89V108M212 82V102M238 75V96M24 136V175M48 140V177M70 144V180M90 147V183M119 148V183M141 142V181M150 139V179M165 142V180M187 147V183M213 151V187M240 157V190M51 130V100L75 92M111 145V124L128 120M100 121V139M200 135V148"/>
- <path d="M90 111V125M83 117L97 120" stroke-width="4"/></svg>
- <div class="projectcopy"><span class="projectlabel">${ic('building-2')} Projekt 2028</span><h2>Rozšíření kliniky</h2>
- <p class="small">Otevření 1. června 2028</p></div>
- <div class="projectbot"><div class="between small"><span>${m.n} z ${m.total} milníků</span><b>${m.pct} %</b></div><div class="progress"><i style="width:${m.pct}%"></i></div></div></button>`
-}
 function dashboard(){
- return `<div class="stack">${timesheets.banner()}${db.mode===6?crew.summary():`<button class="card between crewOpen" ${clinicListener("click",function(event){selectMode(6);go('crew')})}><div><h3>Obsazení šesti křesel · 2028</h3><span class="muted small">10 osob v přímém provozu a jedna osoba na DPP</span></div><span class="link">Plán týmu ${ic('arrow-right')}</span></button>`}${kpis()}<div class="dashgrid">${chart()}${agendaCard()}<div class="card tasksmini"><div class="between" style="margin-bottom:11px"><h2>Úkoly týmu</h2><button class="link" ${clinicListener("click",function(event){taskFilter='open';go('tasks')})}>Všechny úkoly ${ic('arrow-right')}</button></div>${taskList(false,true)}</div>${projectCard()}</div></div>`
+ return `<div class="stack">${timesheets.banner()}${kpis()}<div class="dashgrid">${chart()}${agendaCard()}<div class="card tasksmini"><div class="between" style="margin-bottom:11px"><h2>Úkoly týmu</h2><button class="link" ${clinicListener("click",function(event){taskFilter='open';go('tasks')})}>Všechny úkoly ${ic('arrow-right')}</button></div>${taskList(false,true)}</div></div></div>`
 }
 function start(){
  db=portalInfo.db
  
  if(!db)db=seed()
- if(!db.teamPlan15){
-  if(db.shiftChoice!=='own'||!db.ownShift)db.shiftChoice='lean'
-  db.teamPlan15=true
- }
- if(location.hash==='#tym' ||location.hash==='#smeny'){db.mode=6;page=location.hash==='#tym'?'crew':'shifts'}
- window.addEventListener('hashchange',()=>{if(['#tym','#smeny'].includes(location.hash)){selectMode(6);go(location.hash==='#tym'?'crew':'shifts')}})
+ db.mode=2
  if(location.hash==='#zamestnanci')page='staff'
  if(location.hash==='#ekonomika')page='economy';if(location.hash==='#dochazka')page='sheets';if(['#sklad','#katalog'].includes(location.hash))page='stock'
  window.addEventListener('hashchange',()=>{if(location.hash==='#dochazka')go('sheets');if(location.hash==='#zamestnanci')go('staff')})
- day=viewDates[db.mode]
  persist()
  toggleSide(false)
  matchMedia('(max-width:1060px)').addEventListener('change',()=>toggleSide(false))

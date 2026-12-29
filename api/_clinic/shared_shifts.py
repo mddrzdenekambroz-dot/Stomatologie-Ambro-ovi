@@ -171,12 +171,12 @@ def read(db, mod, edit):
     """Only roles and intervals. No manager objects, patient visits or staff details."""
     if type(db) is not dict:
         raise ValueError('Správce zatím nesdílel podklady pro tento přehled.')
+    if mod == 'agenda':
+        return _agenda(False, _PRESETS['base'])
     plans = _plans(db)
     selected = db.get('shiftChoice')
     if type(selected) is not str or selected not in plans:
         selected = 'lean'
-    if mod == 'agenda':
-        return _agenda(db.get('mode') == 6, plans[selected])
     if mod == 'shifts':
         keys = plans.keys() if edit is True else [selected]
         return dict(choice=selected, plans=[_project(key, plans[key]) for key in keys])

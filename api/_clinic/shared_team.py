@@ -15,10 +15,10 @@ from shared_shifts import holidays, today
 # The manager's crew.js uses these same positions and placeholders. Account
 # names, roles and personal attendance are deliberately separate from this plan.
 ROSTER = {
-    'S1': ('Zubní lékař', 'Zubní lékař S1', 'Stomatologie · S1'),
+    'S1': ('Zubní lékař', 'Zubní lékař S1', 'Stomatologie · ordinace 1'),
     'S2': ('Zubní lékař', 'Druhý zubní lékař', 'Stomatologie · S2'),
-    'O': ('Ortodontistka', 'Ortodontistka O', 'Ortodoncie · O1 a O2'),
-    'H1': ('Dentální hygienistka', 'Dentální hygienistka H1', 'Hygiena · H1'),
+    'O': ('Ortodontistka', 'Ortodontistka O', 'Ortodoncie · ordinace 2'),
+    'H1': ('Dentální hygienistka', 'Dentální hygienistka H1', 'Hygiena · ordinace 2'),
     'H2': ('Dentální hygienistka', 'Druhá hygienistka', 'Hygiena · H2'),
     'A': ('Zubní instrumentářka', 'Asistence A', 'Asistence A'),
     'B': ('Sestra / instrumentářka', 'Třetí asistentka', 'Asistence B'),
@@ -47,13 +47,12 @@ def _label(raw, role=False):
 
 
 def _roster(db):
-    six = db.get('mode') == 6
     names = db.get('crewNames') or {}
     if type(names) is not dict:
         raise ValueError('Zkontrolujte obsazení týmu ve Vedení kliniky.')
     people = []
     for key, (role, default, where) in ROSTER.items():
-        if six or key in CURRENT:
+        if key in CURRENT:
             custom = names.get(key)
             name = (_label(custom) or 'Člen týmu') if custom else default
             people.append(dict(id=key, name=name, role=role, where=where,
@@ -65,12 +64,12 @@ def _roster(db):
             name = _label(row.get('name'))
             role = _label(row.get('role'), role=True)
             current.append(dict(name=name or 'Člen týmu', role=role or 'Člen týmu'))
-    return dict(six=six, items=people, current=current)
+    return dict(six=False, items=people, current=current)
 
 
 def _rename(db, action):
     key, raw = action['id'], action['name']
-    if key not in ROSTER or (db.get('mode') != 6 and key not in CURRENT):
+    if key not in CURRENT:
         raise ValueError('Tato pozice není v aktuálním plánu.')
     if type(raw) is not str or len(raw) > 64 or (raw and not _label(raw)):
         raise ValueError('Zadejte pouze jméno s případným titulem, nejvýše 64 znaků.')
