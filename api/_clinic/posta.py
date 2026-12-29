@@ -86,6 +86,7 @@ def _verify_hours(table, body, year, month):
     totals = [0] * 28
     weekdays = ('Pondělí','Úterý','Středa','Čtvrtek','Pátek','Sobota','Neděle')
     absence = {'Svátek': 24, 'Dovolená': 25, 'Náhradní volno': 26, 'Nemoc': 27, 'Volno': 27, 'Jiné': 27}
+    partial_columns = {'Dovolená': 25, 'Náhradní volno': 26, 'Placené volno': 27, 'Neplacené volno': None}
     for day, row in enumerate(table[1:-1], 1):
         on = date(year, month, day)
         name = holidays(year).get(on)
@@ -128,13 +129,28 @@ def _verify_hours(table, body, year, month):
         check(worked >= lunch and overtime <= worked, 'Zkontrolujte délku další pauzy a přesčasu.')
         above = max(0, worked-plan) if plan is not None else 0
         holiday_work, weekend_work = worked if holiday else 0, worked if on.weekday()>=5 else 0
+        detail = ' / '.join(spans)
+        credited = worked
+        credits = ['', '', '', '']
+        if ' · ' in row[21]:
+            suffix = row[21].removesuffix(' (svátek)').partition(' · ')[2]
+            label, _, duration = suffix.rpartition(' ')
+            check(label in partial_columns, HALF_HOUR)
+            leave = _minutes(duration)
+            check(leave > 0 and worked > 0 and gross + leave <= 1440, HALF_HOUR)
+            detail += ' · ' + label + ' ' + _hm(leave)
+            column = partial_columns[label]
+            if column is not None:
+                credited += leave
+                credits[column - 24] = _decimal(leave)
+                totals[column] += leave
         check(row[11] == _hm(lunch) and row[14:19] == [
             _hm(worked), _decimal(worked), _hm(holiday_work) if holiday else '',
             _hm(weekend_work) if on.weekday()>=5 else '', _hm(above) if plan is not None else ''
-        ] and row[21] == ' / '.join(spans) + (' (svátek)' if holiday else '')
-              and row[22:28] == [_decimal(worked), _decimal(lunch), '', '', '', ''], HALF_HOUR)
+        ] and row[21] == detail + (' (svátek)' if holiday else '')
+              and row[22:28] == [_decimal(credited), _decimal(lunch), *credits], HALF_HOUR)
         for col, value in ((11,lunch),(12,extra),(14,worked),(15,worked),(16,holiday_work),
-                           (17,weekend_work),(18,above),(19,overtime),(22,worked),(23,lunch)):
+                           (17,weekend_work),(18,above),(19,overtime),(22,credited),(23,lunch)):
             totals[col] += value
     bottom = table[-1]
     for col in (11,12,13,14,15,16,17,18,19,22,23,24,25,26,27):

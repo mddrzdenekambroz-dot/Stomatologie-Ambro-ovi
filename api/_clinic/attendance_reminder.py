@@ -38,6 +38,11 @@ def _complete(row):
         return False
     kind = row.get('kind') or 'work'
     times = [row.get(k) for k in ('start', 'end', 'start2', 'end2')]
+    partial = row.get('partial')
+    leave = _amount(row.get('leaveMinutes'))
+    if partial or row.get('leaveMinutes') not in (None, ''):
+        if kind != 'work' or partial not in ('vacation', 'comp', 'off', 'unpaid') or not leave:
+            return False
     if kind != 'work':
         return (kind in ('vacation', 'sick', 'off', 'other', 'comp', 'unpaid')
                 and (kind != 'unpaid' or row.get('credit') not in (None, '') and credit == 0)
@@ -58,7 +63,8 @@ def _complete(row):
         previous = end
         gross += end - start
         lunch += max(0, min(end, 780) - max(start, 720))
-    return pause <= gross - lunch and ot <= gross - pause
+    return (pause <= gross - lunch and ot <= gross - pause
+            and (not partial or gross > pause and gross + leave <= 1440))
 
 
 def needed(app, uid, day: date) -> bool:
