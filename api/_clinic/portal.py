@@ -96,6 +96,8 @@ def public_assets(root):
 @lru_cache(maxsize=2)
 def homepage(root):
     template=(root/'portal.html').read_bytes()
+    if (root/'pc/Ambroz360-Instalace.exe').is_file():
+        template=template.replace(b'</head>',b'<meta name="pc-installer" content="exe"></head>',1)
     if b'/*PORTAL_COMPONENTS*/' not in template:
         return template
     return (template.replace(b'<style>/*PORTAL_FONTS*//*PORTAL_CSS*/</style>',_bundle(root)[1],1)
@@ -512,7 +514,7 @@ class ClinicHandler(BaseHTTPRequestHandler):
         if path=='/api/notices':
             if post:
                 self.limit('notices:'+str(uid),50)
-                if data.get('action') in ('test','testLunch'):self.limit('notice-trial:'+str(uid),5)
+                if data.get('action') in ('test',*notices.TRIALS):self.limit('notice-trial:'+str(uid),5)
                 fields=data
             else:
                 require(urlsplit(self.path).query=='user='+str(uid),403,'Neplatný účet.')

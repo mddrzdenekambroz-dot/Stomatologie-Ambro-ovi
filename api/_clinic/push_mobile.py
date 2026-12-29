@@ -22,8 +22,9 @@ except (ImportError, OSError):
 
 # Exact HTTPS authority + provider path. No URL parser ambiguity, redirects or proxies.
 _TARGET = re.compile(
-    r'https://(?:fcm\.googleapis\.com/(?:fcm/send|wp)/|web\.push\.apple\.com/|'
-    r'updates\.push\.services\.mozilla\.com/wpush/v2/)[a-zA-Z0-9_-][a-zA-Z0-9_:.-]{0,2047}')
+    r'https://(?:[a-z0-9][a-z0-9-]{0,62}\.notify\.windows\.com/w/\?token=[a-zA-Z0-9%_~+.=/:-]{1,4096}|'
+    r'(?:fcm\.googleapis\.com/(?:fcm/send|wp)/|web\.push\.apple\.com/|'
+    r'updates\.push\.services\.mozilla\.com/wpush/v2/)[a-zA-Z0-9_-][a-zA-Z0-9_:.-]{0,2047})')
 _CONTACT = re.compile(r'mailto:[A-Za-z0-9._+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 _INVALID = 'Neplatný odběr oznámení nebo nepodporovaná služba prohlížeče.'
 
@@ -148,7 +149,7 @@ class MobilePush:
             body = _record(sub['keys'], payload)
             headers = {'Authorization': 'vapid t=' + token + ', k=' + self.public_key,
                        'Content-Type':'application/octet-stream', 'Content-Encoding':'aes128gcm',
-                       'TTL':'3600', 'Urgency':'high' if payload.get('tag') in ('team-lunch','team-lunch-test','team-test') else 'normal'}
+                       'TTL':'3600', 'Urgency':'high' if payload.get('tag','').startswith('team-') else 'normal'}
             client = http.client.HTTPSConnection(host, timeout=8, context=ssl.create_default_context())
             client.request('POST', '/' + path, body=body, headers=headers)
             code = client.getresponse().status

@@ -169,7 +169,7 @@ const teamNotices=(()=>{
   if(!bar)return
   const banner=document.createElement('aside')
   banner.id='ntInvite'
-  banner.innerHTML='<button type="button" class="ntOffer">Nastavit upozornění v telefonu <span aria-hidden="true">→</span></button><button type="button" class="ntClose" aria-label="Skrýt nabídku upozornění">×</button>'
+  banner.innerHTML='<button type="button" class="ntOffer">Nastavit upozornění na zařízení <span aria-hidden="true">→</span></button><button type="button" class="ntClose" aria-label="Skrýt nabídku upozornění">×</button>'
   banner.querySelector('.ntOffer').onclick=open
   banner.querySelector('.ntClose').onclick=()=>{save(s.inviteKey,1);banner.remove()}
   bar.after(banner)
@@ -231,24 +231,24 @@ const teamNotices=(()=>{
   dlg.toggleAttribute('data-reminders',reminders)
   dlg.setAttribute('aria-labelledby','ntHeading')
   dlg.innerHTML=`
-   <div class="ntHeader"><h2 id="ntHeading">${reminders?'Připomínky v telefonu':'Upozornění'}</h2><button class="ntClose" type="button" aria-label="Zavřít nastavení">×</button></div>
-   ${reminders?'<p>Po připojení zařízení vyberte v profilu u připomínky „Také do telefonu“ a uložte změny.</p>':
+   <div class="ntHeader"><h2 id="ntHeading">${reminders?'Připomínky na zařízení':'Upozornění'}</h2><button class="ntClose" type="button" aria-label="Zavřít nastavení">×</button></div>
+   ${reminders?'<p>Po připojení zařízení vyberte v profilu u připomínky „Také na zařízení“ a uložte změny.</p>':
      '<a id="ntProfile" href="/#profil">Nastavit připomínky docházky a obědů →</a>'}
    <div id="ntStatus" role="status" aria-live="polite">Načítám nastavení…</div>
    <form id="ntPrefs" hidden>
     <div class="ntGrid">
-     <span></span><strong>V portálu</strong><strong>V telefonu</strong>
+     <span></span><strong>V portálu</strong><strong>Na zařízení</strong>
      <div id="ntChat" class="ntRow"><b>Zprávy v chatu</b>
       <label><input type="checkbox" name="inAppChat" aria-label="Zprávy v chatu v portálu"></label>
-      <label><input type="checkbox" name="pushChat" aria-label="Zprávy v chatu v telefonu"></label>
+      <label><input type="checkbox" name="pushChat" aria-label="Zprávy v chatu na zařízení"></label>
      </div>
      <div id="ntTask" class="ntRow"><b>Nové úkoly</b>
       <label><input type="checkbox" name="inAppTask" aria-label="Nové úkoly v portálu"></label>
-      <label><input type="checkbox" name="pushTask" aria-label="Nové úkoly v telefonu"></label>
+      <label><input type="checkbox" name="pushTask" aria-label="Nové úkoly na zařízení"></label>
      </div>
     </div>
     <button id="ntSave" type="submit" class="primary" disabled>Uložit nastavení</button>
-    <p>Volby platí pro celý váš účet. Upozornění v portálu se zobrazují, když ho máte otevřený.</p>
+    <p>Ve sloupci „Na zařízení“ zapnete systémová oznámení pro všechny připojené telefony a počítače.</p>
    </form>
    <section id="ntDevice" hidden>
     <h3>Toto zařízení</h3>
@@ -256,18 +256,21 @@ const teamNotices=(()=>{
     <div class="ntButtons">
      <button id="ntConnect" class="primary" type="button">Povolit na tomto zařízení</button>
      <button id="ntTest" type="button">Test pouze na tomto zařízení</button>
+     <button id="ntChatTest" type="button">Vyzkoušet chat na všech mých zařízeních</button>
+     <button id="ntTaskTest" type="button">Vyzkoušet úkoly na všech mých zařízeních</button>
      <button id="ntLunchTest" type="button">Vyzkoušet obědy na všech mých zařízeních</button>
      <button id="ntLocal" type="button">Ověřit zobrazení na tomto zařízení</button>
      <button id="ntDisconnect" type="button">Odpojit zařízení</button>
      <button id="ntDisconnectAll" type="button">Odpojit všechna zařízení</button>
     </div>
-    <p>Chcete dostávat připomínky na mobil? Otevřete tuto nabídku přímo na telefonu a povolte oznámení. V profilu zapněte Obědy a „Také do telefonu“, vyberte dny a uložte připomínky.</p>
+    <p>Povolte oznámení zvlášť na telefonu a na počítači. Testy nemění vaše nastavení. Pro pravidelné připomínky obědů zvolte v profilu „Také na zařízení“.</p>
     <p>Připojujte jen své osobní zařízení. Uvidíte na něm všechna zapnutá oznámení včetně připomínek. Text zpráv a obsah úkolů zůstanou v portálu.</p>
     <details>
-     <summary>Jak povolit oznámení v telefonu</summary>
+     <summary>Jak povolit oznámení na počítači a v mobilu</summary>
+     <p><b>Windows</b> · V Nastavení → Systém → Oznámení povolte oznámení a bannery pro aplikaci nebo prohlížeč Edge či Chrome. Vypněte režim Nerušit a povolte běh prohlížeče na pozadí.</p>
      <p><b>Android</b> · Otevřete portál v Chromu. Klepněte na „Povolit na tomto zařízení“ a potvrďte žádost prohlížeče. Pokud test nevidíte, v nastavení Androidu zkontrolujte oznámení pro Chrome i aplikaci kliniky a režim Nerušit.</p>
      <p><b>iPhone a iPad</b> · Od verze 16.4 otevřete portál v Safari. V nabídce Sdílet zvolte Přidat na plochu. Portál pak spusťte z nové ikony, přihlaste se a povolte oznámení.</p>
-     <p>Pokud jste oznámení dříve zamítli, povolte je v nastavení webu a telefonu a znovu otevřete tuto nabídku.</p>
+     <p>Pokud jste oznámení dříve zamítli, povolte je v nastavení webu a systému a znovu otevřete tuto nabídku.</p>
     </details>
    </section>
    <button id="ntRetry" type="button" hidden>Načíst znovu</button>`
@@ -284,6 +287,8 @@ const teamNotices=(()=>{
   by('ntConnect').onclick=()=>act(s,reminders||!(s.info.chat||s.info.tasks)?'subscribeReminders':'subscribe')
   by('ntDisconnect').onclick=()=>act(s,'unsubscribe')
   by('ntDisconnectAll').onclick=()=>act(s,'disconnectAll')
+  by('ntChatTest').onclick=()=>act(s,'testChat')
+  by('ntTaskTest').onclick=()=>act(s,'testTask')
   by('ntLunchTest').onclick=()=>act(s,'testLunch')
   by('ntLocal').onclick=()=>act(s,'local')
   by('ntTest').onclick=()=>act(s,'test')
@@ -328,12 +333,14 @@ const teamNotices=(()=>{
   by('ntConnect').hidden=!v.pushKey||!capable||denied||connected
   by('ntDisconnect').hidden=!known
   by('ntDisconnectAll').hidden=n<=Number(known)
+  by('ntChatTest').hidden=!v.chat||!n||!v.pushKey||by('ntPrefs').hidden
+  by('ntTaskTest').hidden=!v.tasks||!n||!v.pushKey||by('ntPrefs').hidden
   by('ntLunchTest').hidden=!n||!v.pushKey
   by('ntLocal').hidden=!connected
   by('ntTest').hidden=!connected||!v.pushKey
-  by('ntDeviceInfo').textContent=(!v.pushKey?'Server zatím nepodporuje mobilní oznámení.':
+  by('ntDeviceInfo').textContent=(!v.pushKey?'Server zatím nepodporuje systémová oznámení.':
    !capable?'Prohlížeč zde nepodporuje oznámení. Na iPhonu otevřete portál z ikony na ploše.':
-   denied?'Oznámení jsou blokovaná. Povolte je v nastavení webu a telefonu.':
+   denied?'Oznámení jsou blokovaná. Povolte je v nastavení webu a systému.':
    connected?'Zařízení je připojené. Oznámení mohou chodit i po odhlášení.':
    'Toto zařízení není připojené. Pokud tu byl připojený jiný účet, jeho odběr se převede na vás.')+
    (n?' Připojená zařízení celkem · '+n:'')
@@ -366,7 +373,7 @@ const teamNotices=(()=>{
   if(action==='disconnectAll'&&!confirm('Odpojit všechna vaše zařízení od upozornění na zprávy, úkoly a osobní připomínky?'))return
   const results={ok:'Služba přijala zkušební oznámení. Zkontrolujte toto zařízení.',
    gone:'Připojení vypršelo. Povolte oznámení znovu.',retry:'Služba je dočasně nedostupná. Zkuste to za chvíli.',
-   failed:'Zkušební oznámení se nepodařilo odeslat. Ověřte oprávnění v telefonu.'}
+   failed:'Zkušební oznámení se nepodařilo odeslat. Ověřte oprávnění na zařízení.'}
   s.busy=true
   controls(s)
   status('Chvíli strpení…')
@@ -374,23 +381,24 @@ const teamNotices=(()=>{
   try{
    if(action==='subscribe'||action==='subscribeReminders'){
     await connect(s,action)
-    message='Zařízení je připojené. Můžete vyzkoušet doručení.'
+    message='Zařízení je připojené. Zkontrolujte výběr oznámení a vyzkoušejte doručení.'
    }else if(action==='settings'){
     await request(s,action,{prefs:choices()})
     message='Nastavení je uložené.'
    }else if(action==='local'){
     const reg=await navigator.serviceWorker.getRegistration('/')
     if(!reg?.active)throw Error('Obnovte stránku a zkuste to znovu.')
-    await reg.showNotification('Stomatologie Ambrožovi',{tag:'team-lunch-test',renotify:true,
-     body:'Místní test · Nezapomeňte si vyplnit obědy.',icon:'/znak-192.png',lang:'cs'})
-    message='Tento test proběhl bez serveru. Pokud oznámení nevidíte, zkontrolujte oprávnění telefonu a režim Nerušit.'
-   }else if(action==='testLunch'){
-    const {accepted,total,expired}=(await request(s,action)).lunchTest
+    await reg.showNotification('Stomatologie Ambrožovi',{tag:'team-test',renotify:true,
+     body:'Zkouška systémového oznámení na tomto zařízení.',icon:'/znak-192.png',lang:'cs'})
+    message='Tento test proběhl bez serveru. Pokud oznámení nevidíte, zkontrolujte oprávnění systému a režim Nerušit.'
+   }else if(['testLunch','testChat','testTask'].includes(action)){
+    const topic={testLunch:'obědů',testChat:'chatu',testTask:'úkolů'}[action]
+    const {accepted,total,expired}=(await request(s,action)).testSummary
     bad=accepted!==total
-    message='Služba přijala test obědů pro '+accepted+' z '+total+' zařízení. '+
-     (expired?'Vypršelá připojení · '+expired+'. Povolte oznámení znovu v telefonu. ' : '')+
+    message='Služba přijala test '+topic+' pro '+accepted+' z '+total+' zařízení. '+
+     (expired?'Vypršelá připojení · '+expired+'. Povolte oznámení znovu na zařízení. ' : '')+
      (accepted+expired<total?'U části zařízení se odeslání nezdařilo. Zkuste to znovu. ':'')+
-     (accepted?'Zkontrolujte oznámení v telefonu.':'')
+     (accepted?'Zkontrolujte oznámení na zařízení.':'')
    }else if(action==='test'){
     const result=await request(s,action,{device:s.device})
     bad=result?.testResult!=='ok'
@@ -412,5 +420,18 @@ const teamNotices=(()=>{
    }else if(active===s)by('profileSettings')?.dispatchEvent(new Event('deviceschange'))
   }
  }
- return {start,stop,receive,open}
+ function addButton(site){
+  const back=site.querySelector('.head a')
+  if(!back)return
+  const row=document.createElement('div')
+  row.className='row'
+  const button=document.createElement('button')
+  button.type='button'
+  button.id='teamAlerts'
+  button.innerHTML=ic('bell')+'Upozornění'
+  button.onclick=()=>open()
+  back.replaceWith(row)
+  row.append(button,back)
+ }
+ return {start,stop,receive,open,addButton}
 })()

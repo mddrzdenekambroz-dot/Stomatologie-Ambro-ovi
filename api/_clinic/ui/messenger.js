@@ -21,6 +21,7 @@ const messenger=(()=>{
         </aside>
         <div id="chatDetail" class="msgDetail"></div>
       </section>`
+    teamNotices.addButton(site)
     const panel=$('chatPanel'),roomList=$('chatRooms'),detail=$('chatDetail'),notice=$('chatNotice')
     const people=new Map(),drafts=new Map(),pending=new Map()
     dirty=()=>drafts.size>0||pending.size>0

@@ -60,6 +60,7 @@ const assignments=(()=>{
         </div>
         <p class="as-privacy">${ic('shield-check')}Do úkolů ani poznámek nepište údaje o pacientech.</p>
       </div>`
+    teamNotices.addButton(site)
     const board=site.querySelector('.as-board'),panel=$('asPanel'),list=$('asList'),filter=$('asFilter')
     const refresh=$('asRefresh'),create=$('asCreate'),error=$('asError')
     const tabs=[...board.querySelectorAll('[data-as-box]')]

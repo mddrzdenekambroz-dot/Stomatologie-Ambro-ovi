@@ -2,9 +2,22 @@
 const mobileInstall=(()=>{
  const by=id=>document.getElementById(id)
  const pcIcon='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8M12 6v7m-3-3 3 3 3-3"/></svg>'
+ const hasInstaller=!!document.querySelector('meta[name="pc-installer"]')
  function desktop(id){
   const a=document.createElement('a')
   a.id=id
+  if(!hasInstaller){
+   a.href='/#mobil'
+   a.innerHTML=pcIcon+'<span>Instalace pro PC</span>'
+   a.onclick=e=>{
+    e.preventDefault()
+    if(!by('mobileDialog')?.open)open()
+    by('desktopWindows').open=true
+    by('desktopWindows').scrollIntoView({block:'nearest'})
+    if(deferred&&!installed)promptInstall()
+   }
+   return a
+  }
   a.download='Ambroz360-Instalace.exe'
   a.href='/pc/'+a.download
   a.title='Instalátor pro Windows 10 a 11 (.exe)'
@@ -30,7 +43,10 @@ const mobileInstall=(()=>{
   if(installed||ios)return
   event.preventDefault()
   deferred=event
-  if(by('mobilePwa'))by('mobilePwa').hidden=false
+  if(by('mobilePwa')){
+   by('mobilePwa').hidden=false
+   if(!hasInstaller&&!android)by('desktopDownload').hidden=true
+  }
  })
  window.addEventListener('appinstalled',()=>{
   installed=true
@@ -45,6 +61,7 @@ const mobileInstall=(()=>{
   deferred=null
   const promptButton=by('mobilePwa'),line=by('mobileState')
   promptButton.hidden=true
+  if(!hasInstaller)by('desktopDownload').hidden=false
   try{
    await event.prompt()
    const choice=await event.userChoice
@@ -74,7 +91,12 @@ const mobileInstall=(()=>{
      <li>Spusťte portál z nové ikony. Oznámení fungují od iOS a iPadOS 16.4.</li>
     </ol>
    </details>`
-  const windows=`<details id="desktopWindows" ${ios||android?'':'open'}>
+  const windows=!hasInstaller?`<details id="desktopWindows" ${ios||android?'':'open'}>
+    <summary>Windows 10 a 11</summary>
+    <div class="miPanel">Otevřete portál v <b>Edge nebo Chromu</b>. Klikněte na ikonu instalace v adresním řádku nebo v nabídce prohlížeče zvolte instalaci této stránky jako aplikace.
+     <p>Po spuštění aplikace klikněte na Upozornění → Povolit na tomto zařízení. Ve Windows povolte oznámení a bannery pro aplikaci nebo prohlížeč.</p>
+    </div>
+   </details>`:`<details id="desktopWindows" ${ios||android?'':'open'}>
     <summary>Windows 10 a 11</summary>
     <div class="miPanel">Spusťte <b>Ambroz360-Instalace.exe</b>. Po instalaci najdete Ambrož 360° na ploše i v nabídce Start. Přihlaste se stejným účtem jako na webu.
      <p>Instalátor nemá vydavatelský podpis. Windows může upozornit na neznámého vydavatele.</p>
@@ -103,7 +125,18 @@ const mobileInstall=(()=>{
     <div class="miTip">${ic('bell')}<p>Po přihlášení si pod zvonkem můžete zapnout upozornění na zprávy a úkoly. Portál vyžaduje připojení k internetu.</p></div>`
   const pc=desktop('desktopDownload')
   pc.className='btn primary'
-  dlg.querySelector('#desktopFiles').prepend(pc)
+  const files=dlg.querySelector('#desktopFiles')
+  if(!hasInstaller){
+   files.innerHTML='<div class="miMeta">Windows 10 a 11 · Edge nebo Chrome</div>'
+   if(!android&&!ios){
+    const prompt=dlg.querySelector('#mobilePwa')
+    files.prepend(prompt)
+    prompt.textContent='Nainstalovat na PC'
+    prompt.className='btn primary'
+    pc.hidden=!prompt.hidden
+   }
+  }
+  files.prepend(pc)
   document.body.append(dlg)
   by('mobileClose').onclick=()=>dlg.close()
   by('mobilePwa').onclick=promptInstall

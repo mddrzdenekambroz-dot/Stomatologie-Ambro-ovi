@@ -25,7 +25,7 @@ const employeeProfile=(()=>{
      <div>${weekdays.map((day,i)=>`<label><input type="checkbox" name="${k}Day" value="${i+1}" aria-label="${day}"${on(v.days.includes(i+1))}><span>${day.slice(0,2)}</span></label>`).join('')}</div>
     </fieldset>
     <label>Čas připomínky<select name="${k}Slot">${['morning','afternoon'].map(slot=>`<option value="${slot}"${slot===v.slot?' selected':''}>${esc(p.slots[slot])}</option>`).join('')}</select></label>
-    <label class="pr-push"><input type="checkbox" name="${k}Push"${on(v.push)}>Také do telefonu</label>
+    <label class="pr-push"><input type="checkbox" name="${k}Push"${on(v.push)}>Také na zařízení</label>
    </div>
   </section>`
  }
@@ -51,7 +51,7 @@ const employeeProfile=(()=>{
     <p>Zapnuté připomínky se zobrazí v portálu. O víkendech a českých svátcích je vynecháme.</p></div>
     <div>${kinds.map(k=>reminder(p,k)).join('')}</div>
     <div class="pr-device">
-      ${ic('smartphone')}<div><b>Mobilní oznámení</b><p id="profileDeviceInfo"></p></div>
+      ${ic('smartphone')}<div><b>Systémová oznámení</b><p id="profileDeviceInfo"></p></div>
       <button id="profileDevices" type="button">Nastavit zařízení</button>
     </div>
     <div id="profileReminderStatus" role="status" aria-live="polite"></div>
@@ -131,9 +131,9 @@ const employeeProfile=(()=>{
   }
   function deviceState(data){
    canPush=data.devices>0&&data.pushAvailable
-   info.textContent=!data.pushAvailable?'Doručování do telefonu teď není k dispozici.':
-      !data.devices?'Připojte vlastní telefon a povolte oznámení.':
-      'Počet připojených zařízení · '+data.devices+'. Telefon připojte přímo z aplikace v mobilu.'
+   info.textContent=!data.pushAvailable?'Doručování na zařízení teď není k dispozici.':
+      !data.devices?'Připojte telefon nebo počítač a povolte oznámení.':
+      'Počet připojených zařízení · '+data.devices+'. Každý telefon nebo počítač připojte zvlášť.'
    for(const k of kinds){
     field(k,'Push').disabled=!canPush
     if(!canPush)field(k,'Push').checked=false

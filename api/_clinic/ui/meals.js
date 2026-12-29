@@ -41,7 +41,7 @@ const meals=(()=>{
   if(!v.available)return `<aside class="card mealSide stack">
    <h2>${ic('bell')} Připomínky obědů</h2>
    <p>V profilu si zvolíte dny a čas připomínky. Portál nevidí vaše objednávky v jídelně, takže vás upozorní i po objednání.</p>
-   <button id="mealDevices" type="button">Připojit telefon a vyzkoušet upozornění</button>
+   <button id="mealDevices" type="button">Připojit zařízení a vyzkoušet upozornění</button>
    <a class="btn" href="/#profil">Nastavit připomínky v profilu ${ic('arrow-up-right')}</a>
   </aside>`
   const local=!!device&&v.devices.includes(device)

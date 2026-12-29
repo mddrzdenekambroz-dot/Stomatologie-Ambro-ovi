@@ -13,6 +13,7 @@ import reminders
 
 DEFAULTS = dict(inAppChat=True, inAppTask=True, pushChat=False, pushTask=False)
 DEVICES = 6
+TRIALS = {'testLunch':'lunch-test','testChat':'chat-test','testTask':'task-test'}
 
 
 def configure(app, folder, prepare=False):
@@ -86,6 +87,8 @@ def payload(kind, target=None):
     text = {'chat':'Máte novou zprávu v chatu.', 'task':'Máte nový úkol v úkolníčku.',
             'attendance':'Nezapomeňte vyplnit dnešní docházku.',
             'lunch':'Nezapomeňte si vyplnit obědy.',
+            'chat-test':'Zkouška upozornění na novou zprávu v chatu.',
+            'task-test':'Zkouška upozornění na nový úkol.',
             'lunch-test':'Zkouška připomínky · Nezapomeňte si vyplnit obědy.',
             'test':'Zkušební upozornění z portálu kliniky.'}
     return dict(title='Stomatologie Ambrožovi',body=text[kind],
@@ -137,7 +140,7 @@ def handle(app, user, fields, post):
     check(type(fields.get('user')) is int and fields['user']==uid,'Přihlášený účet se změnil.',403)
     action = fields.get('action') if post else None
     params = {'settings':{'prefs'},'subscribe':{'subscription'},'subscribeReminders':{'subscription'},'unsubscribe':{'device'},
-              'disconnectAll':set(),'test':{'device'},'testLunch':set(),'prepare':set()}
+              'disconnectAll':set(),'test':{'device'},**{key:set() for key in TRIALS},'prepare':set()}
     if post:
         check(type(action) is str and action in params and set(fields)=={'user','action'}|params[action])
     else:
@@ -145,7 +148,7 @@ def handle(app, user, fields, post):
     if action=='prepare' and getattr(app,'notice_setup',False):
         configure(app,app.data.path.parent,True)
     enabled = bool(app.notice_push and app.notice_box and app.notice_push.public_key)
-    if action in ('subscribe','subscribeReminders','test','testLunch'):
+    if action in ('subscribe','subscribeReminders','test',*TRIALS):
         check(enabled,'Mobilní upozornění nejsou dostupná.',503)
     if action=='subscribe':
         check(visible(user,'chat') or visible(user,'assignments'),'Týmové funkce nejsou povoleny.',403)
@@ -183,24 +186,26 @@ def handle(app, user, fields, post):
                 db.execute('DELETE FROM notice_device WHERE person=? AND device=?',(uid,device))
             else:
                 trial = row[0]
-        elif action=='testLunch':
+        elif action in TRIALS:
+            if action!='testLunch':
+                check(visible(user,'chat' if action=='testChat' else 'assignments'),'Tato funkce není dostupná.',403)
             targets = db.execute('SELECT device,data FROM notice_device WHERE person=?',(uid,)).fetchall()
-            check(targets,'Nejdřív povolte oznámení v telefonu.')
+            check(targets,'Nejdřív povolte oznámení na svém zařízení.')
         elif action=='disconnectAll':
             db.execute('DELETE FROM notice_device WHERE person=?',(uid,))
         result = read(db,user,True)
         result.update(due=reminders.due(app,user,db),pushKey=app.notice_push.public_key if enabled else '',
                       needsSetup=bool(getattr(app,'notice_setup',False)))
-    if action=='testLunch':
+    if action in TRIALS:
         # A manual test never consumes the scheduled reminder.
         with ThreadPoolExecutor(max_workers=DEVICES) as pool:
-            codes = list(pool.map(lambda item: send(app,item[1],payload('lunch-test')),targets))
+            codes = list(pool.map(lambda item: send(app,item[1],payload(TRIALS[action])),targets))
         expired = [(uid,*item) for item,code in zip(targets,codes) if code=='gone']
         if expired:
             with closing(sqlite3.connect(app.data.path,timeout=5)) as db,db:
                 db.executemany('DELETE FROM notice_device WHERE person=? AND device=? AND data=?',expired)
                 result['devices'] = read(db,user,True)['devices']
-        result['lunchTest'] = dict(total=len(codes),accepted=codes.count('ok'),expired=len(expired))
+        result['testSummary'] = dict(total=len(codes),accepted=codes.count('ok'),expired=len(expired))
     if trial:
         code = send(app,trial,payload('test'))
         result['testResult'] = code

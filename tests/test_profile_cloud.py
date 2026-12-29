@@ -96,7 +96,7 @@ class ScheduledTest(unittest.TestCase):
         auth = index.portal.Auth(self.folder/'ucty.db')
         owner = dict(username='owner',name='Test',password=secrets.token_urlsafe(24),
                      email='owner@example.test',role='Test',phone='777123456')
-        _, admin = auth.register(owner,bootstrap=True,start_session=True)
+        owner_token, admin = auth.register(owner,bootstrap=True,start_session=True)
         other = dict(owner,username='test',email='test@example.test')
         uid = auth.register(other)['id']
         auth.update(admin['id'],dict(id=uid,status='active',permissions=[]))
@@ -130,7 +130,7 @@ class ScheduledTest(unittest.TestCase):
         with patch.object(index.portal.notices,'send',side_effect=['ok','gone']) as sent:
             code, result = post(trial,'/api/notices')
             self.assertEqual(code,200)
-            self.assertEqual(result['lunchTest'],dict(total=2,accepted=1,expired=1))
+            self.assertEqual(result['testSummary'],dict(total=2,accepted=1,expired=1))
             self.assertEqual(len(result['devices']),1)
             self.assertEqual([c.args[2]['tag'] for c in sent.call_args_list],['team-lunch-test']*2)
         prefs = profile['prefs']
@@ -144,3 +144,34 @@ class ScheduledTest(unittest.TestCase):
             self.assertEqual(self.request(key=self.key)[0],200)
             sent.assert_called_once()
             self.assertEqual(sent.call_args.args[2]['tag'],'team-lunch')
+
+        with patch.object(index.portal.notices,'send',return_value='ok') as sent:
+            for action,tag in [('testChat','team-chat-test'),('testTask','team-task-test')]:
+                self.assertEqual(post(dict(user=uid,action=action),'/api/notices')[0],200)
+                self.assertEqual(sent.call_args.args[2]['tag'],tag)
+            settings = dict(device['prefs'],pushChat=True,pushTask=True)
+            self.assertEqual(post(dict(user=uid,action='settings',prefs=settings),'/api/notices')[0],200)
+            def submit(path, **kw):
+                code, result = self.request('/api/'+path,'POST',token=owner_token,data=dict(user=admin['id'],**kw))
+                self.assertEqual(code,200,result)
+                return result['id']
+            room = submit('chat',action='create',members=[uid])
+            message = dict(action='send',room=room,text='private',nonce=secrets.token_hex(16))
+            submit('chat',**message)
+            submit('chat',**message)
+            task = submit('assignments',action='create',assignee=uid,title='private',nonce=secrets.token_hex(16))
+            self.assertEqual([call.args[2]['tag'] for call in sent.call_args_list],
+                             ['team-chat-test','team-task-test',f'team-chat-{room}',f'team-task-{task}'])
+            self.assertNotIn('private',str([c.args[2] for c in sent.call_args_list]))
+
+    def test_windows_and_android_push_destinations(self):
+        import push_mobile
+        client = push_mobile.MobilePush(self.folder,'mailto:test@example.test')
+        keys = dict(p256dh=client.public_key,auth='A'*22)
+        for endpoint in ['https://wns2-test.notify.windows.com/w/?token=ABC%2F123%3D',
+                         'https://fcm.googleapis.com/fcm/send/ABC:123']:
+            self.assertEqual(client.validate(dict(endpoint=endpoint,keys=keys))['endpoint'],endpoint)
+        for endpoint in ['https://test.notify.windows.com.example.test/w/?token=123',
+                         'https://test.notify.windows.com/w/?token=123&next=other']:
+            with self.assertRaises(ValueError):
+                client.validate(dict(endpoint=endpoint,keys=keys))

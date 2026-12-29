@@ -23,8 +23,10 @@ function notice(tag){
   const team=/^team-(chat|task)-([1-9][0-9]{0,15})$/.exec(tag)
   if(team&&Number.isSafeInteger(Number(team[2]))){
    if(team[1]==='chat')return {title,tag,path:'/#chat/'+team[2],body:'Máte novou zprávu v chatu.',renotify:true}
-   return {title,tag,path:'/#ukolnicek/'+team[2],body:'Máte nový úkol v úkolníčku.'}
+   return {title,tag,path:'/#ukolnicek/'+team[2],body:'Máte nový úkol v úkolníčku.',renotify:true}
   }
+  if(tag==='team-chat-test')return {title,tag,path:'/#chat',body:'Zkouška upozornění na novou zprávu v chatu.',renotify:true}
+  if(tag==='team-task-test')return {title,tag,path:'/#ukolnicek',body:'Zkouška upozornění na nový úkol.',renotify:true}
   if(tag==='team-test')return {title,tag,path:'/#upozorneni',body:'Zkušební upozornění z portálu kliniky.',renotify:true}
   if(tag==='team-attendance')return {title,tag,path:'/dochazka.html',body:'Nezapomeňte vyplnit docházku.'}
   if(tag==='team-lunch')return {title,tag,path:'/#obedy',body:'Nezapomeňte si vyplnit obědy.',renotify:true}
