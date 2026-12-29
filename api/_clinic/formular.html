@@ -67,6 +67,7 @@ dialog .row{justify-content:flex-end}
 dialog .review p{margin-top:6px}
 dialog .recip{font-size:13px;color:var(--muted)}
 #toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);z-index:30;background:var(--ink);color:white;max-width:92vw;width:max-content;padding:12px 18px;border-radius:10px;font-size:13px}
+#toast button{margin-left:10px;padding:5px 10px}
 #toast:empty,#paper{display:none}
 #clockOptions{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-height:54dvh;overflow-y:auto;padding:5px;background:#f6f4f0;border-radius:10px;overscroll-behavior:contain}
 #clockOptions button{font-size:14px;padding:10px 0}
@@ -888,6 +889,45 @@ $('lines').addEventListener('change',updateTime)
 function editDay(d,holiday=false){
  const r=rows[d.date]||{}
  const type=holiday&&work(r)&&valueAt(d).blank?'holiday':r.kind||'work'
+ const converted=r.kind==='vacation'&&r.fromShift===true&&Number.isInteger(r.credit)
+ function readShift(item,v){
+    item.split=!!v.split
+    item.start=normalizeTime(v.start);item.end=normalizeTime(v.end)
+    if(item.split){
+      item.start2=normalizeTime(v.start2);item.end2=normalizeTime(v.end2)
+      if(!item.start2||!item.end2)return 'Doplňte oba časy druhé části směny.'
+    }
+    item.pause=Number(v.pause);item.ot=v.ot===''?'':Number(v.ot)
+ }
+ function chooseKind(id){
+   if(id==='vacation'){
+     const v=Object.fromEntries(new FormData($('act')))
+     if(v.start||v.end||v.split||v.pause>0||v.ot>0||work(r)&&(r.start||r.end||r.start2||r.end2)){
+       const shift={kind:'work',plan:v.plan===''?'':Number(v.plan)}
+       const error=readShift(shift,v)
+       const c=engine.calc(shift,book)
+       if(error||c.error||c.blank){
+         sync('work')
+         $('dayError').textContent=error||c.error||'Doplňte začátek a konec směny.'
+         return
+       }
+       const vacation={kind:'vacation',plan:shift.plan,credit:c.credited,fromShift:true}
+       rows[d.date]=vacation
+       close();mark();draw()
+       toast('Dovolená · '+dec(c.credited)+' h')
+       const undo=document.createElement('button')
+       undo.type='button';undo.textContent='Vrátit směnu'
+       undo.onclick=()=>{
+         if(rows[d.date]!==vacation||book.sent||sending||$('modal').open)return
+         rows[d.date]=shift
+         mark();draw();toast('Směna obnovena.')
+       }
+       $('toast').append(undo)
+       return
+     }
+   }
+   sync(id)
+ }
  const chooser=Object.entries(kinds).filter(([id])=>id!=='holiday'||d.holiday)
  const times=(key,label)=>`<label>${label}<input type="text" name="${key}" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" value="${esc(r[key]||'')}"></label>`
  const duration=(key,label)=>`<label>${label}<select name="${key}" data-f="${key}">${durations(key,r[key])}</select></label>`
@@ -901,6 +941,7 @@ function editDay(d,holiday=false){
   <div class="inputPair">${duration('pause','Další pauza') + duration('ot','Vykázaný přesčas (h:mm)')}</div>
   <small>Oběd 12:00–13:00 a mezeru mezi částmi směny do další pauzy nepřidávejte.</small>
  </div>
+ <div id="asVacation" class="note" hidden>Dovolená ze směny · ${converted?dec(r.credit):''} h</div>
  <small id="asUnpaid" hidden>Za neplacené volno se započítává 0 hodin.</small>
  <div class="stack" id="asAbsence">
   <label>Započtené hodiny<input id="credit" name="credit" type="text" inputmode="decimal" placeholder="Např. 5,5 nebo 5:30" value="${r.credit!==''&&Number.isInteger(r.credit)?dec(r.credit):''}"></label>
@@ -912,13 +953,11 @@ function editDay(d,holiday=false){
   const item={kind:chosen,plan:v.plan===''?'':Number(v.plan)}
   const fail=text=>{$('dayError').textContent=text}
   if(chosen==='work'){
-    item.split=!!v.split
-    item.start=normalizeTime(v.start);item.end=normalizeTime(v.end)
-    if(item.split){
-      item.start2=normalizeTime(v.start2);item.end2=normalizeTime(v.end2)
-      if(!item.start2||!item.end2)return fail('Doplňte oba časy druhé části směny.')
-    }
-    item.pause=Number(v.pause);item.ot=v.ot===''?'':Number(v.ot)
+    const error=readShift(item,v)
+    if(error)return fail(error)
+  }else if(chosen==='vacation'&&converted){
+    item.credit=r.credit
+    item.fromShift=true
   }else if(chosen==='unpaid'){
     item.credit=0
   }else{
@@ -940,10 +979,13 @@ function editDay(d,holiday=false){
     const yes=btn.dataset.kind===id
     btn.classList.toggle('primary',yes)
     btn.setAttribute('aria-pressed',String(yes))
-    btn.onclick=()=>sync(btn.dataset.kind)
+    btn.onclick=()=>chooseKind(btn.dataset.kind)
   }
   $('asWork').hidden=id!=='work'
-  $('asAbsence').hidden=id==='work'||id==='unpaid'
+  const fixed=id==='vacation'&&converted
+  $('asVacation').hidden=!fixed
+  $('act').elements.plan.closest('label').hidden=fixed
+  $('asAbsence').hidden=id==='work'||id==='unpaid'||fixed
   $('asUnpaid').hidden=id!=='unpaid'
   $('dayError').textContent=''
  }
@@ -1149,6 +1191,7 @@ $('source').onchange=async e=>{
     const item={kind:Object.hasOwn(kinds,row.kind)?row.kind:'work',split:!!row.split}
     for(const k of ['start','end','start2','end2'])item[k]=typeof row[k]==='string'?checkInput(row[k],5):''
     for(const k of ['pause','plan','ot','credit'])item[k]=Number.isInteger(row[k])&&row[k]>=0&&row[k]<=1440?row[k]:''
+    if(item.kind==='vacation'&&row.fromShift===true&&Number.isInteger(item.credit))item.fromShift=true
     entries[d.date]=item
   }
   if(!confirm('Nahradit výkaz za '+monthName(a.month)+' ze zálohy pro '+checkInput(a.name,80)+'?'))return
