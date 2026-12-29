@@ -768,6 +768,7 @@ function fillRow(d){
  if(c.ot)details.push('přesčas '+dec(c.ot)+' h')
  const blank=c.error||c.blank||(!work(r)&&(r.credit==null||r.credit===''))
  node.querySelector('.worked').innerHTML=blank?'<span class="dash">—</span>':dec(c.credited)+(details.length?`<small>${details.join(' · ')}</small>`:'')
+ if(!c.error&&c.blank&&c.planned)node.querySelector('.worked').insertAdjacentHTML('beforeend','<small>Plán '+dec(c.planned)+' h</small>')
  const err=$('err'+d.date)
  if(err)err.remove()
  if(c.error)node.insertAdjacentHTML('afterend',`<tr class="errline" id="err${d.date}"><td colspan="4" class="errorCell">${dayNum(d)} ${esc(c.error)}</td></tr>`)
@@ -805,7 +806,7 @@ function showMonth(m){
  if(!store.months[month]){
    const fresh={}
    if(store.weekly&&validWeek(store.weekly))applyWeekly(fresh,store.weekly)
-   store.months[month]={id:newId(),rows:fresh,rules:engine.rules,creditLunch:true}
+   store.months[month]={id:newId(),rows:fresh,weekPlan:store.weekly,rules:engine.rules,creditLunch:true}
  }
  book=store.months[month];rows=book.rows
  if(!historical()&&book.rules!==engine.rules&&Object.keys(rows).length)book.legacyDraft=true
@@ -1012,19 +1013,32 @@ function applyWeekly(target,week){
  }
 }
 $('setup').onclick=()=>{
- const week=store.weekly||Array(7).fill('')
- form('Plán pracovní doby',`<p>Vyberte počet hodin včetně oběda podle rozpisu. Nastavení přepíše plán aktuálně zvoleného měsíce. Skutečné časy se nezmění.</p>
+ const week=validWeek(book.weekPlan)?book.weekPlan:store.weekly||Array(7).fill('')
+ form('Plán pracovní doby',`<p>Zadejte délku směn včetně oběda. Změní se pouze plán. Zapsané časy a absence zůstanou beze změny.</p>
  <div class="fields">${wNames.map((day,i)=>`<label>${day}<select name="d${i}">${durations('plan',week[i])}</select></label>`).join('')}</div>
  <div class="row"><button id="week40" type="button">Po–Pá po 8 h</button><button type="button" id="weekEmpty">Bez plánu</button></div>
- <label class="inline"><input name="repeat" type="checkbox" ${store.weekly?'checked':''}> Použít také při otevření dalších nových měsíců</label>
+ <label class="inline"><input name="current" type="checkbox" checked> Použít pro aktuální měsíc (${monthName(month)})</label>
+ <label class="inline"><input name="repeat" type="checkbox" ${store.weekly?'checked':''}> Použít při otevření dalších nových měsíců</label>
  <div class="note">Prázdný plán se nevyhodnotí. Nula označuje den bez plánované práce. U svátků se předvyplní nula. Odchylky upravte v denním řádku.</div>`,'Použít plán',v=>{
    const w=wNames.map((_,i)=>v['d'+i]===''?'':Number(v['d'+i]))
    if(!validWeek(w))return toast('Upravte starší hodnoty plánu na celé půlhodiny.')
-   if(!w.every(x=>x===''))applyWeekly(rows,w)
-   else for(const row of Object.values(rows))row.plan=''
-   store.weekly=v.repeat&&!w.every(x=>x==='')?w:null
-   mark();close();draw()
+   if(!v.current&&!v.repeat)return
+   const empty=w.every(x=>x==='')
+   store.weekly=v.repeat&&!empty?w:null
+   if(v.current){
+     if(empty){for(const row of Object.values(rows))row.plan=''}
+     else applyWeekly(rows,w)
+     book.weekPlan=w
+     mark()
+   }else{
+     dirty=true;saveState()
+   }
+   close();draw()
  })
+ const planForm=$('act')
+ planForm.onchange=()=>{
+   planForm.querySelector('[type=submit]').disabled=!planForm.elements.current.checked&&!planForm.elements.repeat.checked
+ }
  $('week40').onclick=()=>wNames.forEach((_,i)=>$('act').elements['d'+i].value=i<5?'480':'0')
  $('weekEmpty').onclick=()=>wNames.forEach((_,i)=>$('act').elements['d'+i].value='')
 }
