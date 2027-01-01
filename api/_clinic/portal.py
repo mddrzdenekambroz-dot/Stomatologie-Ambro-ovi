@@ -76,13 +76,13 @@ def _bundle(root):
             raise ValueError('Neplatný soubor písma.')
         return b'url('+add(payload,'woff2','font/woff2')+b')'
     names=('icons','ean-reader','scan','meals','shared_ops','shared_team','shared_shifts','module_view',
-           'notices','presence','accounts','assignments','messenger','install','diary','profile','daily','operating_changes',
+           'notices','presence','accounts','assignments','messenger','install','diary','profile','manual','daily','operating_changes',
            'ops_board','ops_checks','ops_leave','ops_photos','ops_incidents','workday','screen')
     scripts=b'\n;\n'.join((root/'ui'/(name+'.js')).read_bytes() for name in names)
     faces=re.findall(rb'@font-face\s*\{[^}]*\}',(root/'vedeni.html').read_bytes())[:4]
     fonts=_FONT.sub(font,b'\n'.join(faces))
     style=fonts+b'\n'+b'\n'.join((root/'ui'/(n+'.css')).read_bytes()
-                    for n in ('portal','notices','install','diary','scanner','profile','daily','operating_changes',
+                    for n in ('portal','notices','install','diary','scanner','profile','manual','daily','operating_changes',
                               'workday','ops_board','ops_checks','ops_incidents'))
     css=add(style,'css','text/css; charset=utf-8')
     jsfile=add(scripts,'js','application/javascript; charset=utf-8')
@@ -409,7 +409,9 @@ class ClinicHandler(BaseHTTPRequestHandler):
                 return self.reply(doc.read_bytes(),mime='application/pdf')
             if path=='/api/state':
                 ready=auth.ready()
-                return self.reply({'ready':ready,'online':getattr(app,'online',False),'registration':auth.registration(),'codeNeeded':not ready and not app.preview,'user':auth.user(token) if token else None,'mail':bool(app.cfg.get('smtp_host')),'package':(app.downloads/'Ambroz-portal-Windows.zip').is_file(),'transfer':app.preview})
+                account=auth.user(token) if token else None
+                manual=bool(account and (root/'private'/'manual.json').is_file())
+                return self.reply({'ready':ready,'manual':manual,'online':getattr(app,'online',False),'registration':auth.registration(),'codeNeeded':not ready and not app.preview,'user':account,'mail':bool(app.cfg.get('smtp_host')),'package':(app.downloads/'Ambroz-portal-Windows.zip').is_file(),'transfer':app.preview})
         user=auth.user(token) if token else None
         if not post and path=='/obedy/oauth':
             result='expired'
@@ -435,6 +437,12 @@ class ClinicHandler(BaseHTTPRequestHandler):
         uid=user['id']
         admin=user['admin']
         can=lambda x: admin or x in user['permissions']
+        if path=='/api/manual':
+            require(self.command in ('GET','HEAD'),405)
+            require(urlsplit(self.path).query=='user='+str(uid),403,'Přihlášený účet se změnil.')
+            document=root/'private'/'manual.json'
+            require(document.is_file(),404,'Pracovní manuál zatím není k dispozici.')
+            return self.reply(document.read_bytes())
         if path in HR_TEMPLATES:
             require(admin)
             require(self.command in ('GET','HEAD'),405,'Vzory jsou pouze ke stažení.')

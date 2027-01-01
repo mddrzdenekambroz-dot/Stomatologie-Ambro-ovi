@@ -1,6 +1,7 @@
 """Use isolated accounts and a mobile browser. No real notifications or user data."""
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
+import json
 from pathlib import Path
 import secrets
 import shutil
@@ -62,6 +63,56 @@ class ProfileUITest(unittest.TestCase):
         with p.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith('/api/profile')) as saved:
             p.click(selector)
         self.assertEqual(saved.value.status, status)
+
+    def test_manual_is_private_and_available_to_all_active_staff(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = shutil.copytree(ROOT, Path(temp.name) / 'app',
+                               ignore=shutil.ignore_patterns('private', '__pycache__'))
+        chapters = [
+            dict(title='Začátek směny', blocks=[dict(type='p', text='Fixture-A <b>test</b> & kontrola')]),
+            dict(title='Konec směny', blocks=[dict(type='p', text='Fixture-B')]),
+        ]
+        (root / 'private').mkdir()
+        (root / 'private' / 'manual.json').write_text(json.dumps(dict(chapters=chapters)), encoding='utf-8')
+        self.app.root = root
+        home = self.app.origin + '/'
+        api = home + 'api/manual?user='
+        staff, _ = self.employee('reader', ['no_chat', 'no_assignments'])
+        uid = staff.request.get(home+'api/state').json()['user']['id']
+        guest = self.pw.request.new_context()
+        self.addCleanup(guest.dispose)
+        self.assertNotIn('Fixture-A', guest.get(home).text())
+        self.assertFalse(guest.get(home+'private/manual.json').ok)
+        self.assertEqual(guest.get(api+str(uid)).status, 401)
+        self.assertEqual(staff.request.get(api+str(self.owner['id'])).status, 403)
+
+        for page, account_id in [(staff, uid), (self.page(self.owner_token), self.owner['id'])]:
+            page.goto(home)
+            tile = page.locator('.tile[href="#manual"]')
+            expect(tile).to_contain_text('Pracovní manuál')
+            self.assertNotIn('Fixture-A', page.content())
+            with page.expect_response(api+str(account_id)) as response:
+                tile.click()
+            self.assertEqual(response.value.status, 200)
+            self.assertIn('no-store', response.value.headers['cache-control'])
+            self.assertEqual(response.value.json()['chapters'], chapters)
+            expect(page).to_have_url(home+'#manual')
+            expect(page.locator('#manualSearch')).to_be_visible()
+            article = page.locator('#manualArticle')
+            expect(article).to_contain_text(chapters[0]['title'])
+            expect(article).to_contain_text(chapters[0]['blocks'][0]['text'])
+            expect(article.locator('b', has_text='test')).to_have_count(0)
+            search = page.locator('#manualSearch')
+            search.fill('konec smeny')
+            expect(article).to_contain_text('Fixture-B')
+            search.fill('nenalezeno')
+            expect(article).to_contain_text('Nic jsme nenašli')
+            search.fill('kontrola')
+            expect(article).to_contain_text('Fixture-A')
+            article.get_by_role('button',name='Další').click()
+            expect(article).to_contain_text('Fixture-B')
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 360)
 
     def test_mobile_contact_edit_and_reauthentication(self):
         p, account = self.employee('staff', ['attendance'])

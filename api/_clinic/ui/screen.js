@@ -267,7 +267,7 @@ async function finishLogin(result,username,bootstrap=false){
  }
  if(fresh.user.admin&&location.pathname==='/vedeni'&&['#sklad','#katalog','#zamestnanci'].includes(location.hash))location.reload()
  else if(location.pathname==='/dochazka.html'&&(fresh.user.admin||fresh.user.permissions.includes('attendance')))location.reload()
- else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||workdayUI.route(location.hash)||['#profil','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
+ else if(['/', '/index.html'].includes(location.pathname)&&(noticeTarget()||workdayUI.route(location.hash)||['#profil','#manual','#upozorneni','#obedy','#ucty','#vykazy','#ukolnicek','#chat',...Object.keys(modules).map(k=>'#'+k)].includes(location.hash)))location.reload()
  else location.replace('/')
 }
 function emailLogin({challenge,maskedEmail,mfa,expiresIn=300,retryAfter=60},username){
@@ -598,6 +598,7 @@ async function render(){
   site.innerHTML=head('Dnes na klinice','Přístup k Programu ordinací vám může povolit správce portálu.')
   return
  }
+ if(page==='manual')return staffManual.open(site,head)
  if(page==='profil'){await employeeProfile.open(site,head);return}
  if(page==='obedy'){await meals.open();return}
  if(page==='ceniky'){
@@ -635,6 +636,7 @@ async function render(){
    if(enabled('chat'))personal.push(tile('#chat','Týmový chat','Soukromé zprávy a skupinové konverzace.','messages-square'))
    if(can('attendance'))personal.push(tile('/dochazka.html','Moje docházka',can('submit')?(state.online&&!state.mail?'Vyplnit výkaz. Čeká se na zapnutí pošty.':'Vyplnit a odeslat měsíční výkaz.'):'Vyplnit a vytisknout měsíční výkaz.','calendar-check',!user.admin))
    personal.push(tile('#profil','Můj profil','Telefon, e-mail a osobní připomínky.','user-round-cog'))
+   if(state.manual)personal.push(tile('#manual','Pracovní manuál','Postupy a pravidla pro práci v ordinaci.','book-open'))
    personal.push(tile('#obedy','Obědy','Jídelníček, objednávky a upozornění.','utensils'))
    if(!user.admin)for(const [k,v] of Object.entries(modules))if(can(k)&&!['submit','attendance','diar','ceniky'].includes(k))clinic.push(tile('#'+k,v[0],(can('edit_'+k)?'Správa':'Ke čtení')+' · '+v[1],v[2]))
    const category=(title,links)=>links.length?`<section class="op-category"><h2 class="section">${title}</h2><div class="tiles">${links.join('')}</div></section>`:''

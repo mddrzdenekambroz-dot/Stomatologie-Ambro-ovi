@@ -1,0 +1,34 @@
+#manualReader{display:grid;grid-template-columns:minmax(265px,30%) minmax(0,1fr);align-items:start;gap:20px;margin-bottom:48px;scroll-margin-top:16px}
+#manualReader>:only-child{grid-column:1/-1}
+.mn-index{padding:18px 14px;position:sticky;top:16px}
+.mn-index h2{display:flex;align-items:center;gap:9px;font-size:18px}
+.mn-index .ic,.mn-index span{color:var(--deep)}
+.mn-index>.between{margin:0 6px}
+#manualCount{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.mn-search{position:relative;margin:15px 0 12px}
+.mn-search svg{position:absolute;top:12px;left:11px;pointer-events:none}
+#manualSearch{padding-left:37px;min-height:42px}
+#manualChapters{max-height:calc(100dvh - 185px);overflow-y:auto;display:grid;gap:4px;padding:4px}
+#manualChapters button{border:0;justify-content:flex-start;text-align:left;align-items:baseline;line-height:1.4;padding:12px;gap:12px;font-size:14px;overflow-wrap:anywhere}
+#manualChapters button span{font-size:12px;letter-spacing:.03em}
+#manualChapters button[aria-current]{background:var(--pale);color:var(--deep)}
+#manualArticle{padding:clamp(20px,3.8vw,42px);scroll-margin-top:16px}
+#manualArticle:focus{outline:none}
+.mn-top{margin-bottom:13px}
+.mn-top .kicker{margin:0}
+#manualTitle{font-size:clamp(23px,3vw,30px)}
+.mn-text{border-top:1px solid var(--line);margin-top:22px;padding-top:22px;font-size:16px;line-height:1.7;display:grid;gap:15px;overflow-wrap:anywhere}
+.mn-text p,.mn-text li,.mn-text .note{white-space:pre-line;color:var(--ink)}
+.mn-text .note{font-size:15px;border-left:3px solid var(--accent)}
+.mn-text h3{margin-top:10px;font-size:19px}
+.mn-text ul,.mn-text ol{margin:0;padding-left:23px}
+.mn-text li+li{margin-top:8px}
+.mn-text li::marker{font-weight:700;color:var(--deep)}
+.mn-pages{margin-top:32px;padding-top:20px;border-top:1px solid var(--line)}
+@media(max-width:760px){
+ #manualReader{grid-template-columns:minmax(0,1fr);gap:14px}
+ .mn-index{position:static;padding:15px}
+ #manualChapters{max-height:180px}
+ #manualSearch{font-size:16px}
+ .mn-pages button{padding:10px;font-size:13px}
+}
