@@ -75,6 +75,8 @@ class ProfileUITest(unittest.TestCase):
         ]
         (root / 'private').mkdir()
         (root / 'private' / 'manual.json').write_text(json.dumps(dict(chapters=chapters)), encoding='utf-8')
+        pdf = b'%PDF-1.4\n%Synthetic handbook\n%%EOF'
+        (root / 'private' / 'Pracovni_manual_A5.pdf').write_bytes(pdf)
         self.app.root = root
         home = self.app.origin + '/'
         api = home + 'api/manual?user='
@@ -84,10 +86,19 @@ class ProfileUITest(unittest.TestCase):
         self.addCleanup(guest.dispose)
         self.assertNotIn('Fixture-A', guest.get(home).text())
         self.assertFalse(guest.get(home+'private/manual.json').ok)
+        self.assertFalse(guest.get(home+'private/Pracovni_manual_A5.pdf').ok)
+        self.assertEqual(guest.get(home+'manual.pdf').status, 401)
+        self.assertEqual(staff.request.get(home+'manual.pdf?download=1').status, 400)
         self.assertEqual(guest.get(api+str(uid)).status, 401)
         self.assertEqual(staff.request.get(api+str(self.owner['id'])).status, 403)
 
         for page, account_id in [(staff, uid), (self.page(self.owner_token), self.owner['id'])]:
+            document = page.request.get(home+'manual.pdf')
+            self.assertEqual(document.status, 200)
+            self.assertEqual(document.headers['content-type'], 'application/pdf')
+            self.assertEqual(document.headers['content-disposition'], 'inline; filename="Pracovni_manual_A5.pdf"')
+            self.assertIn('no-store', document.headers['cache-control'])
+            self.assertEqual(document.body(), pdf)
             page.goto(home)
             tile = page.locator('.tile[href="#manual"]')
             expect(tile).to_contain_text('Pracovní manuál')

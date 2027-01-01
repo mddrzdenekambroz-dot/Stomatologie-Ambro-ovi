@@ -115,3 +115,7 @@ PDF v `api/_clinic/ceniky/` platí od 1. 10. 2026 do 30. 9. 2027. Portál mimo t
 Ve Vedení kliniky → Tým → Vzory dokumentů jsou pro správce k dispozici dva editovatelné Word dokumenty: všeobecné prohlášení o mlčenlivosti a pracovní náplň zubní instrumentářky. Stahují se ze serveru bez automatického doplnění osobních údajů. Před podpisem doplňte údaje zaměstnance, zástupce zaměstnavatele a datum účinnosti a zkontrolujte náplň podle pozice a odborné způsobilosti.
 
 Složka `api/_clinic/vzory/` obsahuje pouze nevyplněné vzory. Do repozitáře ani do modelových dat portálu neukládejte podepsané dokumenty či dokumenty s osobními údaji. Přímé stažení z portálu je omezeno na přihlášeného správce.
+
+### Pracovní manuál
+
+Pro nasazení s manuálem přidejte do soukromé části balíčku soubory `api/_clinic/private/manual.json` a `api/_clinic/private/Pracovni_manual_A5.pdf`. Oba patří pouze do serverové funkce. Adresář `private` je vyloučený z Gitu a při dalším nasazení je nutné soubory zachovat. Portál zobrazuje dlaždici po přihlášení, pokud je k dispozici JSON s kapitolami. Přístup k textu, obrázkům i původnímu PDF vyžaduje aktivní účet kliniky.

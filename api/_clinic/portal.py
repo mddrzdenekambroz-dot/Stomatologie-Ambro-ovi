@@ -443,6 +443,14 @@ class ClinicHandler(BaseHTTPRequestHandler):
             document=root/'private'/'manual.json'
             require(document.is_file(),404,'Pracovní manuál zatím není k dispozici.')
             return self.reply(document.read_bytes())
+        if path=='/manual.pdf':
+            require(self.command in ('GET','HEAD'),405)
+            require(self.headers.get('Sec-Fetch-Site') in (None,'none','same-origin'))
+            if 'Origin' in self.headers:require(self.same_origin(token))
+            require(not urlsplit(self.path).query,400,'Neplatný požadavek.')
+            document=root/'private'/'Pracovni_manual_A5.pdf'
+            require(document.is_file(),404,'PDF pracovního manuálu zatím není k dispozici.')
+            return self.reply(document.read_bytes(),mime='application/pdf',filename=document.name,inline=True)
         if path in HR_TEMPLATES:
             require(admin)
             require(self.command in ('GET','HEAD'),405,'Vzory jsou pouze ke stažení.')

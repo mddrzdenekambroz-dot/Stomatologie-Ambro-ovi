@@ -8,16 +8,26 @@
 .mn-search{position:relative;margin:15px 0 12px}
 .mn-search svg{position:absolute;top:12px;left:11px;pointer-events:none}
 #manualSearch{padding-left:37px;min-height:42px}
-#manualChapters{max-height:calc(100dvh - 185px);overflow-y:auto;display:grid;gap:4px;padding:4px}
+#manualChapters{max-height:calc(100dvh - 232px);overflow-y:auto;display:grid;gap:4px;padding:4px}
+#manualChapters h3{margin:12px 10px 4px;color:var(--deep);font-size:13px;letter-spacing:0;line-height:1.4}
+#manualChapters h3:first-child{margin-top:3px}
+.mn-pdf{width:100%;margin-top:12px;color:var(--deep)}
+.mn-source{display:inline-flex;gap:5px;align-items:center;font-size:13px;margin-top:12px}
+.mn-source .ic{width:14px;height:14px}
+.mn-picture{display:grid;grid-template-columns:minmax(0,1fr);padding:0;border:0;color:var(--deep);cursor:zoom-in}
+.mn-picture[aria-pressed=true]{cursor:zoom-out}
+.mn-picture .mn-frame{display:block;overflow:auto;max-height:72vh;border-radius:12px}
+.mn-picture img{display:block;width:100%}
+.mn-picture[aria-pressed=true] img{width:max(155%,900px)}
 #manualChapters button{border:0;justify-content:flex-start;text-align:left;align-items:baseline;line-height:1.4;padding:12px;gap:12px;font-size:14px;overflow-wrap:anywhere}
-#manualChapters button span{font-size:12px;letter-spacing:.03em}
+#manualChapters button span{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px;letter-spacing:.03em}
 #manualChapters button[aria-current]{background:var(--pale);color:var(--deep)}
 #manualArticle{padding:clamp(20px,3.8vw,42px);scroll-margin-top:16px}
 #manualArticle:focus{outline:none}
 .mn-top{margin-bottom:13px}
 .mn-top .kicker{margin:0}
 #manualTitle{font-size:clamp(23px,3vw,30px)}
-.mn-text{border-top:1px solid var(--line);margin-top:22px;padding-top:22px;font-size:16px;line-height:1.7;display:grid;gap:15px;overflow-wrap:anywhere}
+.mn-text{border-top:1px solid var(--line);margin-top:22px;padding-top:22px;font-size:16px;line-height:1.7;display:grid;grid-template-columns:minmax(0,1fr);gap:15px;overflow-wrap:anywhere}
 .mn-text p,.mn-text li,.mn-text .note{white-space:pre-line;color:var(--ink)}
 .mn-text .note{font-size:15px;border-left:3px solid var(--accent)}
 .mn-text h3{margin-top:10px;font-size:19px}

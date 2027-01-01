@@ -17,14 +17,14 @@ guard=threading.Lock()
 recent=defaultdict(deque)
 static=frozenset(('/', '/index.html','/registrace','/logo.png','/navod-gmail.pdf','/app.webmanifest','/pwa.js','/znak-192.png','/znak-512.png'))
 static=static.union(portal.DISTRIBUTION_FILES)
-auth_reads=frozenset(('/api/state','/api/history','/api/manual','/diar/prenos.zip',*portal.PRICE_LISTS,*portal.HR_TEMPLATES))
+auth_reads=frozenset(('/api/state','/api/history','/api/manual','/manual.pdf','/diar/prenos.zip',*portal.PRICE_LISTS,*portal.HR_TEMPLATES))
 auth_posts=frozenset(('/api/catalog','/api/price','/api/mailcheck'))
 public_posts=frozenset(('/api/bootstrap','/api/login','/api/register','/api/state'))
 allowed=frozenset(('/api/today','/api/state','/api/bootstrap','/api/login','/api/logout','/api/register','/api/password','/api/mobile','/api/diar','/diar/prenos.zip',
     '/api/security','/api/reports','/api/mailcheck','/api/price','/api/catalog','/api/assignments','/api/chat','/api/inbox','/api/presence',
     '/api/operating-changes','/zastupy/tisk','/api/workday','/api/work-photo','/api/room-qr',
     '/api/users','/api/history','/api/registration','/api/draft','/api/persist','/api/supplier-orders','/api/lunch','/api/manual','/api/notices','/api/profile','/vedeni','/dochazka.html',
-    *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
+    '/manual.pdf', *portal.PRICE_LISTS, *portal.HR_TEMPLATES))
 
 def verify_storage(snapshot, digest, supplied):
     """Pre-activation check, restricted to a separate private, non-account object."""
